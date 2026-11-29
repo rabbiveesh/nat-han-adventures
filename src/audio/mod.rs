@@ -19,7 +19,7 @@ pub mod plugin;
 
 pub use bandstand::{Filters, Frame, Harmony, Music, Sfx};
 pub use bandstand::{
-    accomp, chart, demo, director, live, melody, mml, music, sfx, synth, theory, tuning, waltz,
+    accomp, chart, demo, director, live, melody, mml, music, sfx, synth, tap, theory, tuning, waltz,
 };
 pub use plugin::{
     AudioOutput, BandMeters, Calibrating, Director, LiveClock, LivePlayer, MusicChanged,
