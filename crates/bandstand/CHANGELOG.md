@@ -7,6 +7,13 @@ GitHub Release's notes.
 
 ## Unreleased
 
+- **Tap a tune in** (`tap`): type its pitches roughly (each letter the nearest to the one
+  before, `'` `,` `>` `<` `o5` for the jumps, a line a phrase), tap its rhythm (press and
+  release, seconds), and `tap::snap` puts the taps on a grid at a tempo: 8ths, 16ths, 8th
+  triplets, or auto (straight or triplet beat by beat, whichever fits the taps); swung 8ths
+  heard where `swing` puts them and written straight; notes held to the next unless let go
+  a beat early. `tap::mml` writes them as whole bars, `tap::preview_song` as a song with a
+  click, `tap::Take` records press/release and redoes from a phrase.
 - **Voicings.** The big band's sections voice their chords by a shape rolled each chorus
   (`live::voicing`): drop 2 as before, drop 2 and 4, spread, fourths, stacked fifths with
   a crunch, clusters, upper-structure triads and the theme's own intervals. Passing notes

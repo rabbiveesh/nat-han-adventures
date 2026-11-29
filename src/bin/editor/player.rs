@@ -6,7 +6,7 @@
 //! where the playing one is ([`Engine::start_at`]) and given every dial again, crossfaded in
 //! at the next bar line so the band carries on.
 
-use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
+use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend};
 use nat_han_adventures::audio::live::chorus;
 use nat_han_adventures::audio::live::playback::{ENGINE_RATE, LiveHandle, LiveSound, LiveSoundData, Published};
@@ -107,6 +107,8 @@ pub struct Player {
     pending: Option<Pending>,
     pub sfx_on: bool,
     pub error: Option<String>,
+    /// The Tap view's click or recording (stopped on its own).
+    reference: Option<StaticSoundHandle>,
 }
 
 fn to_static(r: synth::Rendered) -> StaticSoundData {
@@ -145,6 +147,7 @@ impl Player {
             pending: None,
             sfx_on: true,
             error,
+            reference: None,
         };
         if let Some(h) = p.handle.as_mut() {
             h.set_volume_db(MUSIC_DB, 0.0);
@@ -207,6 +210,20 @@ impl Player {
     pub fn play_rendered(&mut self, r: synth::Rendered) {
         if let Some(m) = self.manager.as_mut() {
             let _ = m.play(to_static(r).volume(Decibels(MUSIC_DB)));
+        }
+    }
+
+    /// Play the Tap view's click or recording (instead of the last one).
+    pub fn play_reference(&mut self, r: synth::Rendered) {
+        self.stop_reference();
+        if let Some(m) = self.manager.as_mut() {
+            self.reference = m.play(to_static(r).volume(Decibels(MUSIC_DB))).ok();
+        }
+    }
+
+    pub fn stop_reference(&mut self) {
+        if let Some(mut h) = self.reference.take() {
+            h.stop(kira::Tween::default());
         }
     }
 

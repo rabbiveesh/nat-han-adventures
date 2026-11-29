@@ -10,7 +10,7 @@
 //! Bevy can screenshot itself for headless checks. Native only (the `editor` feature).
 //!
 //! Options (for scripts and screenshots):
-//! `--song <stem>`, `--view tracker|piano|text`, `--play`, `--from-bar <n>`, `--toots <n>`
+//! `--song <stem>`, `--view tracker|piano|text|instruments|thinking|tap`, `--play`, `--from-bar <n>`, `--toots <n>`
 //! (press TOOT n times at the start, then CALL), `--force <harmony>`, `--feel swing|bossa|samba|rock|funk`
 //! (force the band's feel), `--chorus head|two-feel|blowing|stop-time|breaks|riffs|strolling|soli|shout`
 //! (force the chorus), `--soloist band|miles|trane|bird|sonny|wayne|pops|funk|latin` (one soloist all
@@ -27,6 +27,7 @@ mod feed;
 mod model;
 mod played;
 mod player;
+mod tap;
 mod theme;
 mod views;
 
@@ -77,7 +78,7 @@ fn args() -> Result<Args, String> {
         let mut val = || it.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
             "--song" => a.song = Some(val()?),
-            "--view" => a.view = Some(View::parse(&val()?).ok_or("--view tracker|piano|text")?),
+            "--view" => a.view = Some(View::parse(&val()?).ok_or("--view tracker|piano|text|instruments|thinking|tap")?),
             "--play" => a.play = true,
             "--from-bar" => a.from_bar = val()?.parse::<usize>().map_err(|e| e.to_string())?.saturating_sub(1),
             "--toots" => a.toots = val()?.parse().map_err(|e: std::num::ParseIntError| e.to_string())?,
