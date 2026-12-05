@@ -241,6 +241,7 @@ pub(super) fn check_hazards(
     mut says: MessageWriter<HanSays>,
     side_stains: Query<&SideStain>,
     crushers: Query<(&super::crushers::CrusherBlock, &Pos), (Without<Player>, Without<Raft>)>,
+    yevanim: Query<(&super::dreidel::Yavan, &Pos), (Without<Player>, Without<Raft>)>,
 ) {
     let Ok((entity, pos, mut body)) = player.single_mut() else { return };
     let level = &active.level;
@@ -302,6 +303,12 @@ pub(super) fn check_hazards(
         cause = Some(DeathCause::Crusher);
     }
 
+    // Yevanim, unless they're watching the dreidel spin.
+    let yh = super::dreidel::YAVAN_SIZE / 2.0;
+    if yevanim.iter().any(|(y, p)| !y.distracted() && rects_overlap(min, max, p.0 - yh, p.0 + yh)) {
+        cause = Some(DeathCause::Yavan);
+    }
+
     let Some(cause) = cause else { return };
     let skill = death_skill(level, pos.0, cause);
     // Sliding on grease into spikes splats their side (short-lived, so the chute keeps killing
@@ -343,8 +350,8 @@ pub fn death_skill(level: &Level, pos: Vec2, cause: DeathCause) -> Skill {
     let near = |c0: i32, r0: i32, c1: i32, r1: i32| {
         (c0 - 2..=c1 + 2).contains(&c) && (pit || (r0 - 2..=r1 + 2).contains(&r))
     };
-    let hazard = matches!(cause, DeathCause::Fly | DeathCause::Spray | DeathCause::Crusher);
-    // Flies, sprays and crushers never count against a gate: none is built of them.
+    let hazard = matches!(cause, DeathCause::Fly | DeathCause::Spray | DeathCause::Crusher | DeathCause::Yavan);
+    // Flies, sprays, crushers and Yevanim never count against a gate: none is built of them.
     if !hazard
         && let Some(g) = level.gates.iter().find(|g| near(g.c0, g.r0, g.c1, g.r1))
         && let Some(skill) = super::adaptive::skill_of(g.topic)

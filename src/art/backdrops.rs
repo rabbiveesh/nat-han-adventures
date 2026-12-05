@@ -571,13 +571,99 @@ fn banner(p: &mut Pixels, x: i32, y: i32) {
     }
 }
 
+// ---------------------------------------------------------------- 6: the Maccabees' mountains
+
+/// A ridge line's height at `x` (wraps: every wave's period divides the width).
+fn ridge(x: i32, base: f32, waves: &[(f32, f32, f32)]) -> i32 {
+    let t = x as f32 / W as f32 * std::f32::consts::TAU;
+    let mut y = base;
+    for &(cycles, amp, phase) in waves {
+        y += amp * (t * cycles + phase).sin();
+    }
+    y.round() as i32
+}
+
+/// The Judean hills at dusk: a warm sky, a low sun, far blue ranges, nearer tan ones with
+/// caves in their faces, olive trees on the nearest.
+fn mountains() -> Pixels {
+    let mut p = Pixels::new(W as u32, H as u32);
+    vgradient(&mut p, 0, H, &[hex(0x3a3a78), hex(0x7a5a8a), hex(0xd8886a), hex(0xf0c080)]);
+    // The sun, low, behind the far ranges.
+    disc_wrap(&mut p, 196, 92, 14, hex(0xf8dca0));
+    disc_wrap(&mut p, 196, 92, 10, hex(0xfff0c8));
+    // Ranges, far to near: each fills down from its ridge.
+    let ranges: [(f32, &[(f32, f32, f32)], Rgba, Rgba); 3] = [
+        (78.0, &[(2.0, 9.0, 0.3), (5.0, 5.0, 1.1), (11.0, 2.0, 0.2)], hex(0x6a6a9a), hex(0x5a5a88)),
+        (96.0, &[(3.0, 10.0, 2.1), (7.0, 4.0, 0.7), (13.0, 2.0, 1.9)], hex(0x9a7a6a), hex(0x82665a)),
+        (114.0, &[(2.0, 7.0, 4.0), (6.0, 5.0, 2.6), (17.0, 1.5, 0.4)], hex(0x8a6a48), hex(0x6e5238)),
+    ];
+    for (i, (base, waves, lit, shade)) in ranges.iter().enumerate() {
+        for x in 0..W {
+            let top = ridge(x, *base, waves);
+            // The sunlit side of each slope: rising to the right.
+            let rising = ridge(x + 1, *base, waves) < top;
+            for y in top.max(0)..H {
+                let c = if y - top < 2 { if rising { *lit } else { dith(x, y, *lit, *shade, 0.5) } } else if rising { *lit } else { *shade };
+                p.set(x, y, c);
+            }
+        }
+        // Caves: dark mouths in the nearer faces.
+        if i > 0 {
+            for k in 0..(3 + i as i32) {
+                let cx = (k * 71 + i as i32 * 37) % W;
+                let cy = ridge(cx, *base, waves) + 8 + (k % 2) * 5;
+                for dy in 0..5 {
+                    let half = if dy == 0 { 1 } else { 2 + i as i32 - (dy == 4) as i32 };
+                    for dx in -half..=half {
+                        p.set_wrap(cx + dx, cy + dy, hex(0x2a1e1a));
+                    }
+                }
+            }
+        }
+    }
+    // Olive trees on the nearest range.
+    for k in 0..6 {
+        let x = k * 43 + 11;
+        let y = ridge(x, 114.0, &[(2.0, 7.0, 4.0), (6.0, 5.0, 2.6), (17.0, 1.5, 0.4)]);
+        p.fill_rect_wrap(x, y - 3, 1, 4, hex(0x4a3420));
+        disc_wrap(&mut p, x, y - 6, 3, hex(0x4e6a3a));
+        disc_wrap(&mut p, x - 2, y - 5, 2, hex(0x5e7a44));
+    }
+    p
+}
+
+/// The inside of a cave: rough dark rock, for the wall behind a cave's open cells. 16x16,
+/// tiles in every direction.
+pub fn cave_back() -> Vec<Pixels> {
+    const G: &[&str] = &[
+        "aaaabaaaaaacaaaa",
+        "aabbbaaaaaaccaaa",
+        "abbaaaaacaaaaaab",
+        "aaaaaaaccaaaaabb",
+        "aacaaaaaaaaabbaa",
+        "accaaabaaaaaaaaa",
+        "aaaaabbaaacaaaaa",
+        "aaaaaaaaaccaaaaa",
+        "abaaaaaaaaaaabaa",
+        "bbaaacaaaaaabbaa",
+        "aaaaccaaabaaaaaa",
+        "aaaaaaaabbaaaaca",
+        "aacaaaaaaaaaacca",
+        "aaccaaaaaaabaaaa",
+        "aaaaaabaaabbaaaa",
+        "aaaaabbaaaaaaaaa",
+    ];
+    vec![grid(G, &[('a', hex(0x2e241e)), ('b', hex(0x3e3026)), ('c', hex(0x1e1814))])]
+}
+
 pub fn backdrop(w: u8) -> Vec<Pixels> {
-    let (p, dim) = match w.clamp(1, 5) {
+    let (p, dim) = match w.clamp(1, 6) {
         1 => (bathroom(), 0.74),
         2 => (pipes(), 1.0),
         3 => (sewer(), 1.0),
         4 => (festival(), 1.0),
-        _ => (plant(), 0.92),
+        5 => (plant(), 0.92),
+        _ => (mountains(), 0.9),
     };
     vec![p.shade(dim)]
 }
@@ -590,7 +676,7 @@ mod tests {
     /// Backdrops are drawn behind everything: no holes allowed.
     #[test]
     fn backdrops_are_opaque() {
-        for w in 1..=5 {
+        for w in 1..=6 {
             let b = &backdrop(w)[0];
             assert!(b.data.chunks_exact(4).all(|px| px[3] == 255), "world {w} has holes");
         }
@@ -598,7 +684,7 @@ mod tests {
 
     #[test]
     fn backdrops_use_a_limited_palette() {
-        for w in 1..=5 {
+        for w in 1..=6 {
             let n = backdrop(w)[0].colour_count();
             assert!(n <= 40, "world {w} backdrop uses {n} colours");
         }

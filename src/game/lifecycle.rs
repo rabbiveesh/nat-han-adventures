@@ -102,14 +102,15 @@ fn restart_level(
     generated: Option<Res<GeneratedLevel>>,
     side_b: Option<Res<super::sideb::SideB>>,
     solo: Option<Res<super::solo::SoloRun>>,
+    dreidel: Option<Res<super::dreidel::DreidelRun>>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
     if requests.read().count() == 0 {
         return;
     }
     let index = active.map_or(current.0, |a| a.index).min(levels.0.len().saturating_sub(1));
-    // Side B rewinds its own level, NAT ALONE restarts its own (free play restarts a room
-    // itself).
+    // Side B rewinds its own level, NAT ALONE and the dreidel level restart their own (free
+    // play restarts a room itself).
     match (generated, side_b) {
         // (A free play Side B room rewinds itself: `sideb`.)
         // (A death past a checkpoint rewinds to it: `sideb`.)
@@ -118,7 +119,7 @@ fn restart_level(
             load(&mut commands, g.0.clone(), index, &old);
             return;
         }
-        (Some(g), None) if solo.is_some() => {
+        (Some(g), None) if solo.is_some() || dreidel.is_some() => {
             load(&mut commands, g.0.clone(), index, &old);
             return;
         }

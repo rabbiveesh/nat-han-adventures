@@ -13,6 +13,7 @@ use crate::state::PlayState;
 
 pub mod adaptive;
 pub mod crushers;
+pub mod dreidel;
 pub mod encore;
 mod groove;
 mod han;
@@ -125,6 +126,7 @@ pub fn plugin(app: &mut App) {
             adaptive::plugin,
             sideb::plugin,
             solo::plugin,
+            dreidel::plugin,
             secret::plugin,
             crushers::plugin,
             encore::plugin,

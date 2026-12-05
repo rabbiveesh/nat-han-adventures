@@ -18,7 +18,7 @@
 //! ```
 //!
 //! Header keys (every line `key: value`; blank lines and `// comments` are skipped):
-//! - `name`, `world` (1..=5: tileset, backdrop, music), `intro` (Han's line at the start).
+//! - `name`, `world` (1..=6: tileset, backdrop, music; 6 is the dreidel level's mountains), `intro` (Han's line at the start).
 //! - `say@<col>,<row>: text`: Han's bark when Nat reaches the checkpoint in that cell.
 //!   (Old form, still accepted: plain `say: text` lines go, in order, to the checkpoints that
 //!   have no `say@`; checkpoints are numbered in reading order, top row first.)
@@ -902,7 +902,7 @@ pub struct Thing {
 #[derive(Debug, Clone, PartialEq, Reflect)]
 pub struct Level {
     pub name: String,
-    /// 1..=5: picks tileset, backdrop and music.
+    /// 1..=6: picks tileset, backdrop and music (6: the dreidel level's mountains).
     pub world: u8,
     pub intro: String,
     /// Plain `say:` lines (old form), handed out in order to checkpoints without a `say@`.
@@ -1139,8 +1139,8 @@ impl Level {
                 "name" => name = Some(value.to_string()),
                 "world" => {
                     world = value.parse().map_err(|_| format!("bad world `{value}`"))?;
-                    if !(1..=5).contains(&world) {
-                        return Err(format!("world must be 1..=5, got {world}"));
+                    if !(1..=6).contains(&world) {
+                        return Err(format!("world must be 1..=6, got {world}"));
                     }
                 }
                 "intro" => intro = value.to_string(),

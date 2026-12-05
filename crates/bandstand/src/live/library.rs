@@ -6,7 +6,7 @@ use super::song::SongError;
 use crate::Music;
 
 /// `(file stem, text)` of every song.
-pub const FILES: [(&str, &str); 14] = [
+pub const FILES: [(&str, &str); 16] = [
     ("sweet_georgia_brown", include_str!("../../music/sweet_georgia_brown.song")),
     ("the_entertainer", include_str!("../../music/the_entertainer.song")),
     ("hold_that_plunger", include_str!("../../music/hold_that_plunger.song")),
@@ -21,6 +21,8 @@ pub const FILES: [(&str, &str); 14] = [
     ("body_and_soul", include_str!("../../music/body_and_soul.song")),
     ("yes_we_have_no_bananas", include_str!("../../music/yes_we_have_no_bananas.song")),
     ("tiger_rag", include_str!("../../music/tiger_rag.song")),
+    ("i_have_a_little_dreidel", include_str!("../../music/i_have_a_little_dreidel.song")),
+    ("bar_yochai", include_str!("../../music/bar_yochai.song")),
 ];
 
 /// The file for a piece of the game's music.
@@ -38,6 +40,8 @@ pub fn stem(music: Music) -> &'static str {
         Music::SideB(2) => "after_youve_gone",
         Music::SideB(3) => "sunny_side",
         Music::SideB(_) => "body_and_soul",
+        Music::Dreidel => "i_have_a_little_dreidel",
+        Music::BarYochai => "bar_yochai",
     }
 }
 

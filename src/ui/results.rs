@@ -14,8 +14,9 @@ use crate::state::{AppState, CurrentLevel};
 const HEADERS: [&str; 5] = ["FLUSHED IT!", "WHAT A RELIEF!", "PLOP-TASTIC!", "SMELLS LIKE VICTORY", "DOOTY CALLS!"];
 
 pub fn plugin(app: &mut App) {
-    // Free play has its own card (`crate::freeplay::ui`) and records nothing here.
-    let story = not(resource_exists::<crate::freeplay::FreePlayRun>);
+    // Free play has its own card (`crate::freeplay::ui`) and records nothing here; so does the
+    // dreidel level (`ui::dreidel`).
+    let story = not(resource_exists::<crate::freeplay::FreePlayRun>).and_then(not(resource_exists::<crate::game::dreidel::DreidelRun>));
     app.add_systems(OnEnter(AppState::LevelComplete), (record, spawn).chain().run_if(story.clone()))
         .add_systems(Update, input.run_if(in_state(AppState::LevelComplete).and_then(story)));
 }

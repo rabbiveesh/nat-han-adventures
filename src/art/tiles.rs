@@ -5,11 +5,12 @@
 
 use super::palette::*;
 
-pub const WORLDS: std::ops::RangeInclusive<u8> = 1..=5;
+pub const WORLDS: std::ops::RangeInclusive<u8> = 1..=6;
 
-/// Clamp a world number into 1..=5 (anything else uses the nearest world's art).
+/// Clamp a world number into 1..=6 (anything else uses the nearest world's art). World 6 is the
+/// dreidel level's mountains (`game::dreidel`).
 pub fn world_index(w: u8) -> usize {
-    (w.clamp(1, 5) - 1) as usize
+    (w.clamp(1, 6) - 1) as usize
 }
 
 struct World {
@@ -253,12 +254,63 @@ const PLANT_ONEWAY: &[&str] = &[
     ".kSk........kSk.",
 ];
 
-const WORLD_DATA: [World; 5] = [
+// ---------------------------------------------------------------- 6: the Maccabees' mountains
+
+const MOUNT_PAL: Palette = &[
+    ('k', hex(0x3a2e26)), // crack
+    ('h', hex(0xe8d8b0)), // limestone highlight
+    ('s', hex(0xc8b088)), // limestone
+    ('S', hex(0x9a8262)), // limestone shade
+    ('d', hex(0x76624a)), // deep shade
+    ('g', hex(0x7a9a3a)), // scrub
+    ('G', hex(0x4e6a26)), // scrub dark
+    ('L', hex(0xb0c860)), // scrub light
+    ('w', hex(0x8a5a30)), // ledge wood
+    ('W', hex(0x5a3a1e)), // ledge wood dark
+];
+const MOUNT_FILL: &[&str] = &[
+    "hssssSkhsssssssS",
+    "ssssSSkssssssSSS",
+    "sssSSdksssssSSdk",
+    "ssSSddkksssSSdkk",
+    "kkkkkkkkkkSSddkh",
+    "hssssssSkkkkkkks",
+    "sssssssSSksssssS",
+    "ssssssSSdksssSSS",
+    "sssssSSddkssSSdS",
+    "kSSSSddkkkkkkkkk",
+    "hkkkkkkkhsssssSS",
+    "sssssssShsssssSd",
+    "ssssssSSdssssSSd",
+    "sssssSSddksssSdk",
+    "SSSSSddkkkSSSddk",
+    "kkkkkkkkkhkkkkkk",
+];
+const MOUNT_CAP: &[&str] = &[
+    "..g....L.....g..",
+    ".gLg..gLg...gLg.",
+    "gGLgggGgLgggGLgg",
+    "GGgGGGGGgGGGGgGG",
+    "kGGkGGGkkGGkGGGk",
+    "hskssssSkhsGsssS",
+];
+const MOUNT_ONEWAY: &[&str] = &[
+    "SSssssSSSssssSSS",
+    "hhhhhhhhhhhhhhhh",
+    "sssssssssssssssS",
+    "SSSSSSSSSSSSSSSS",
+    "kkkkkkkkkkkkkkkk",
+    "..kSk.......kSk.",
+    "...k.........k..",
+];
+
+const WORLD_DATA: [World; 6] = [
     World { pal: BATH_PAL, fill: BATH_FILL, cap: BATH_CAP, oneway: BATH_ONEWAY, fill_shade: 0.8 },
     World { pal: PIPE_PAL, fill: PIPE_FILL, cap: PIPE_CAP, oneway: PIPE_ONEWAY, fill_shade: 0.6 },
     World { pal: SEWER_PAL, fill: SEWER_FILL, cap: SEWER_CAP, oneway: SEWER_ONEWAY, fill_shade: 0.85 },
     World { pal: SEPTIC_PAL, fill: SEPTIC_FILL, cap: SEPTIC_CAP, oneway: SEPTIC_ONEWAY, fill_shade: 0.72 },
     World { pal: PLANT_PAL, fill: PLANT_FILL, cap: PLANT_CAP, oneway: PLANT_ONEWAY, fill_shade: 0.7 },
+    World { pal: MOUNT_PAL, fill: MOUNT_FILL, cap: MOUNT_CAP, oneway: MOUNT_ONEWAY, fill_shade: 0.82 },
 ];
 
 pub fn ground_fill(w: u8) -> Vec<Pixels> {
@@ -308,7 +360,7 @@ pub fn one_way(w: u8) -> Vec<Pixels> {
 // ---------------------------------------------------------------- liquids
 
 /// Liquid colours per world: foam, light, mid, dark.
-const LIQUID_COLOURS: [[Rgba; 4]; 5] = [
+const LIQUID_COLOURS: [[Rgba; 4]; 6] = [
     // 1: bluish toilet water
     [hex(0xe8f8ff), hex(0x7ac8f0), hex(0x3a8ad0), hex(0x2a64a8)],
     // 2: murky green-brown (pipes)
@@ -319,6 +371,8 @@ const LIQUID_COLOURS: [[Rgba; 4]; 5] = [
     [hex(0xd0d090), hex(0x90983a), hex(0x626a22), hex(0x464c16)],
     // 5: toxic bright green
     [hex(0xf0ffb0), hex(0xa8ff40), hex(0x50d020), hex(0x2a9a18)],
+    // 6: a mountain stream
+    [hex(0xf0fcff), hex(0x9ad8f0), hex(0x4aa0d8), hex(0x2a70b0)],
 ];
 
 /// Surface wave, 8 wide (tiles twice per tile), rows 0..=5 of LiquidTop.

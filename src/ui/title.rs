@@ -25,17 +25,18 @@ pub fn plugin(app: &mut App) {
 #[derive(Component)]
 struct TitleScreen;
 
-/// The menu: story mode, free play, NAT ALONE (once the story's cleared) and Side B (once NAT
-/// ALONE's cleared).
-const OPTIONS: [&str; 4] = ["STORY", "FREE PLAY", "NAT ALONE", "SIDE B"];
+/// The menu: story mode, free play, NAT ALONE (once the story's cleared), Side B (once NAT
+/// ALONE's cleared) and, always, the Chanukah special: the dreidel level (`game::dreidel`).
+const OPTIONS: [&str; 5] = ["STORY", "FREE PLAY", "NAT ALONE", "SIDE B", "CHANUKAH"];
 
-/// How many of `OPTIONS` the title shows.
-fn shown(progress: Option<&Progress>) -> usize {
-    match progress {
+/// Which of `OPTIONS` the title shows, in order.
+fn shown(progress: Option<&Progress>) -> Vec<usize> {
+    let worlds = match progress {
         Some(p) if p.side_b_unlocked() => 4,
         Some(p) if p.solo_world_unlocked() => 3,
         _ => 2,
-    }
+    };
+    (0..worlds).chain([4]).collect()
 }
 
 #[derive(Resource, Default)]
@@ -93,8 +94,8 @@ fn spawn(mut commands: Commands, font: Res<UiFont>, sprites: Option<Res<Sprites>
                 Node { margin: UiRect::top(px(12.0)), ..default() },
                 Blink(1.0),
             ));
-            for (i, o) in OPTIONS.iter().enumerate().take(shown(progress.as_deref())) {
-                root.spawn((label(f, *o, 8.0, CREAM), TitleOption(i), Node { margin: UiRect::top(px(4.0)), ..default() }));
+            for i in shown(progress.as_deref()) {
+                root.spawn((label(f, OPTIONS[i], 8.0, CREAM), TitleOption(i), Node { margin: UiRect::top(px(4.0)), ..default() }));
             }
             root.spawn(Node { flex_grow: 1.0, ..default() });
             root.spawn((
@@ -128,7 +129,7 @@ fn input(
     };
     let d = nav(&action).y;
     if d != 0 {
-        cursor.0 = (cursor.0 as i32 + d).rem_euclid(options as i32) as usize;
+        cursor.0 = (cursor.0 as i32 + d).rem_euclid(options.len() as i32) as usize;
         sfx(&mut sfx_w, Sfx::MenuMove);
         cursor.1.push(d);
         let n = cursor.1.len();
@@ -153,8 +154,9 @@ fn input(
     }
     if action.just_pressed(&Action::Confirm) {
         sfx(&mut sfx_w, Sfx::MenuSelect);
-        match cursor.0 {
+        match options[cursor.0.min(options.len() - 1)] {
             1 => next.set(AppState::FreePlaySetup),
+            4 => crate::game::dreidel::start(&mut commands),
             i => {
                 commands.insert_resource(match i {
                     0 => Shelf::Story,
@@ -167,8 +169,9 @@ fn input(
     }
 }
 
-fn highlight(cursor: Option<Res<TitleCursor>>, mut q: Query<(&TitleOption, &mut Text, &mut TextColor)>) {
-    let at = cursor.map_or(0, |c| c.0);
+fn highlight(cursor: Option<Res<TitleCursor>>, progress: Option<Res<Progress>>, mut q: Query<(&TitleOption, &mut Text, &mut TextColor)>) {
+    let shown = shown(progress.as_deref());
+    let at = shown[cursor.map_or(0, |c| c.0).min(shown.len() - 1)];
     for (o, mut text, mut color) in &mut q {
         let on = o.0 == at;
         let s = if on { format!("> {} <", OPTIONS[o.0]) } else { OPTIONS[o.0].to_string() };

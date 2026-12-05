@@ -14,6 +14,7 @@ use crate::audio::Sfx;
 use crate::events::PlaySfx;
 
 mod bubble;
+mod dreidel;
 mod encore;
 mod hud;
 mod lesson;
@@ -40,7 +41,7 @@ pub const SIDEKICK_NAME: &str = "Han";
 pub const VIRTUAL_HEIGHT: f32 = 216.0;
 
 /// World names, by world number - 1.
-pub const WORLD_NAMES: [&str; 5] = ["BATHROOM", "PIPES", "SEWER", "SEPTIC FEST", "TREATMENT PLANT"];
+pub const WORLD_NAMES: [&str; 6] = ["BATHROOM", "PIPES", "SEWER", "SEPTIC FEST", "TREATMENT PLANT", "MACCABEE MOUNTAINS"];
 
 pub fn world_name(world: u8) -> &'static str {
     WORLD_NAMES.get((world as usize).wrapping_sub(1)).copied().unwrap_or("???")
@@ -83,6 +84,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, (scale_ui, ensure_camera, blink, tick_toasts))
         .add_plugins((
             title::plugin,
+            dreidel::plugin,
             level_select::plugin,
             hud::plugin,
             strip::plugin,

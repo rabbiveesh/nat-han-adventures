@@ -7,6 +7,8 @@ GitHub Release's notes.
 
 ## Unreleased
 
+- **Chanukah.** `Music::Dreidel` (I Have a Little Dreidel, 1927) and `Music::BarYochai` (a
+  stand-in for the traditional tune), for the game's dreidel level.
 - **Voicings.** The big band's sections voice their chords by a shape rolled each chorus
   (`live::voicing`): drop 2 as before, drop 2 and 4, spread, fourths, stacked fifths with
   a crunch, clusters, upper-structure triads and the theme's own intervals. Passing notes

@@ -122,6 +122,7 @@ fn touch_goal(
     generated: Option<Res<super::GeneratedLevel>>,
     side_b: Option<Res<super::sideb::SideB>>,
     solo: Option<Res<super::solo::SoloRun>>,
+    dreidel: Option<Res<super::dreidel::DreidelRun>>,
     mut cues: MessageWriter<crate::events::EncoreCue>,
     mut says: MessageWriter<HanSays>,
     mut player: Query<(Entity, &Pos, &mut Body), Alive>,
@@ -136,6 +137,10 @@ fn touch_goal(
     let min = floor - Vec2::new(GOAL_WIDTH / 2.0, 0.0);
     let max = floor + Vec2::new(GOAL_WIDTH / 2.0, 2.0 * TILE);
     if encore.is_some() || !overlap(pos.0, body.half, min, max) {
+        return;
+    }
+    // The dreidel level's menorah lights only with the Torah scrolls gathered.
+    if dreidel.is_some_and(|d| !d.unlocked()) {
         return;
     }
     // The story's last goal (and NAT ALONE's): the band takes an encore first (`encore`), and

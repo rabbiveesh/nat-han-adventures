@@ -366,7 +366,7 @@ fn setup(world: &mut World) {
 fn start_engine(music: Music, overrides: &MusicOverride, strict: bool) -> Result<(Engine, &'static str, Filters), String> {
     let (title, file) = library::song(music)?;
     // A level's tune starts with an intro (when the band's loose enough: see `chorus`).
-    let mut config = EngineConfig { intro: matches!(music, Music::World(_) | Music::SideB(_)), ..EngineConfig::default() };
+    let mut config = EngineConfig { intro: matches!(music, Music::World(_) | Music::SideB(_) | Music::Dreidel), ..EngineConfig::default() };
     if strict {
         config.drift_bpm = 0.0;
     }
@@ -440,6 +440,7 @@ fn follow_state(
     mut started: MessageWriter<MusicStarted>,
     mut audio: NonSendMut<Audio>,
     side: Option<Res<crate::game::sideb::SideB>>,
+    dreidel: Option<Res<crate::game::dreidel::DreidelRun>>,
 ) {
     let world = playing_world(levels.as_deref(), *current_level, generated.as_deref());
     // Side B (and a free play Side B room, while Han has it) plays its own tunes.
@@ -447,6 +448,12 @@ fn follow_state(
     let strict = strict_tempo(side.is_some(), level);
     let want = match (desired_music(*state.get(), world), side) {
         (Music::World(_), Some(s)) => s.tune(),
+        (want, _) => want,
+    };
+    // The dreidel level plays its own tune, and the wrong cave its own.
+    let want = match (want, dreidel) {
+        (Music::World(_), Some(d)) if d.wrong_cave => Music::BarYochai,
+        (Music::World(_), Some(_)) => Music::Dreidel,
         (want, _) => want,
     };
     if player.music == Some(want) {
@@ -467,7 +474,7 @@ fn follow_state(
     engine.post(Input::SetFilters(filters));
     // The band plays the levels' tunes, and the level-clear jingle (a Basie ending on it,
     // if it's loose).
-    if let (Music::World(_) | Music::SideB(_) | Music::LevelClear, Some(f)) = (want, player.freedom) {
+    if let (Music::World(_) | Music::SideB(_) | Music::Dreidel | Music::BarYochai | Music::LevelClear, Some(f)) = (want, player.freedom) {
         engine.post(set_freedom(f));
     }
     // The fanfare cuts in quickly; everything else crossfades.

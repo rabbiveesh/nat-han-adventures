@@ -76,6 +76,8 @@ pub enum DeathCause {
     Spray,
     /// Squashed by a crusher.
     Crusher,
+    /// Caught by a Yavan (the dreidel level, `game::dreidel`).
+    Yavan,
 }
 
 #[derive(Message, Debug, Clone, Copy)]

@@ -5,6 +5,7 @@
 //! gameplay components are added (and only if the [`Sprites`] resource exists).
 
 mod camera;
+mod dreidel;
 mod encore;
 mod gadgets;
 mod particles;
@@ -78,6 +79,7 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(resource_exists::<Sprites>),
     );
     camera::plugin(app);
+    dreidel::plugin(app);
     particles::plugin(app);
     gadgets::plugin(app);
     encore::plugin(app);
@@ -212,18 +214,21 @@ fn nugget_sprite(
     add: On<Add, Nugget>,
     q: Query<(&Transform, Has<crate::game::GhostNugget>)>,
     sprites: Option<Res<Sprites>>,
+    dreidel: Option<Res<crate::game::dreidel::DreidelRun>>,
     mut commands: Commands,
 ) {
     let Some(sprites) = sprites else { return };
     let (offset, ghost) = q.get(add.entity).map_or((0.0, false), |(t, g)| (t.translation.x * 0.011, g));
-    let mut s = sprite(&sprites, SpriteId::Nugget);
+    // The dreidel level's coins are little dreidels.
+    let id = if dreidel.is_some() { SpriteId::DreidelCoin } else { SpriteId::Nugget };
+    let mut s = sprite(&sprites, id);
     if ghost {
         // Already counted: faded.
         s.color = Color::srgba(1.0, 1.0, 1.0, 0.4);
     }
     commands.entity(add.entity).insert((
         s,
-        FrameAnim { id: SpriteId::Nugget, fps: 8.0, offset },
+        FrameAnim { id, fps: 8.0, offset },
     ));
 }
 
@@ -238,9 +243,15 @@ fn goal_sprite(
     add: On<Add, Goal>,
     q: Query<&Transform>,
     sprites: Option<Res<Sprites>>,
+    dreidel: Option<Res<crate::game::dreidel::DreidelRun>>,
     mut commands: Commands,
 ) {
     let Some(sprites) = sprites else { return };
+    // The dreidel level's goal is the menorah (`dreidel::light_menorah` lights it), no throne.
+    if dreidel.is_some() {
+        commands.entity(add.entity).insert((sprite(&sprites, SpriteId::MenorahDark), Anchor::BOTTOM_CENTER));
+        return;
+    }
     commands.entity(add.entity).insert((
         sprite(&sprites, SpriteId::GoalFlag),
         Anchor::BOTTOM_CENTER,

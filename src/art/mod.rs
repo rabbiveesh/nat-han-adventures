@@ -6,6 +6,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 mod backdrops;
 mod buddy;
+mod chanukah;
 mod characters;
 mod gadgets;
 mod items;
@@ -139,6 +140,30 @@ pub enum SpriteId {
     BeatBlue,
     /// The secret's grate: bars over a hole in the wall (Han behind it). 16x32.
     Grate,
+    // The dreidel level (`game::dreidel`).
+    /// A Torah scroll, glinting. 16x16, 4 frames.
+    TorahScroll,
+    /// A Yavan (Greek soldier) marching, facing right. 16x24 (feet at the bottom), 2 frames.
+    YavanWalk,
+    /// A Yavan staring at the dreidel. 16x24, 2 frames.
+    YavanStare,
+    /// Nat's buddy, the dreidel, spinning (the face turns nun, gimel, hei, shin). 16x16, 4 frames.
+    DreidelSpin,
+    /// The dreidel toppled over, showing nun, gimel, hei or shin. 16x16, 4 frames.
+    DreidelDown,
+    /// A little dreidel: the level's coins, spinning. 16x16, 4 frames.
+    DreidelCoin,
+    /// The menorah (the level's goal), dark until the scrolls are in, then lit. 32x32.
+    MenorahDark,
+    MenorahLit,
+    /// Rabbi Shimon bar Yochai and his son learning in their cave. 32x24, 2 frames.
+    Rashbi,
+    /// Their carob tree. 32x32.
+    Carob,
+    /// A cave's back wall (dark rock), behind its open cells. 16x16.
+    CaveBack,
+    /// The HUD's scroll counter. 8x8.
+    IconScroll,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -163,7 +188,7 @@ impl Sprites {
 }
 
 impl SpriteId {
-    /// Every sprite, including each world's variants (1..=5). Handy for tests and tools.
+    /// Every sprite, including each world's variants (1..=6). Handy for tests and tools.
     pub fn all() -> Vec<SpriteId> {
         use SpriteId::*;
         let mut v = vec![
@@ -174,7 +199,8 @@ impl SpriteId {
             StainRaft, Fly, SprayCan,
             SprayJet, PlatformTp, PlatformDuck, PlatformPlunger, Particle, Note, TootPuff, IconNugget,
             IconLock, IconHorn, IconNote, IconSweat, IconJitters, Brick, Crumble, Trampoline, CrusherBody, CrusherFace,
-            CrusherStripes, Belt, Fan, Wisp, Bumper, BeatRed, BeatBlue, Grate,
+            CrusherStripes, Belt, Fan, Wisp, Bumper, BeatRed, BeatBlue, Grate, TorahScroll, YavanWalk, YavanStare,
+            DreidelSpin, DreidelDown, DreidelCoin, MenorahDark, MenorahLit, Rashbi, Carob, CaveBack, IconScroll,
         ];
         for w in tiles::WORLDS {
             v.extend([GroundTop(w), GroundFill(w), OneWay(w), LiquidTop(w), LiquidFill(w), Backdrop(w), Grease(w)]);
@@ -188,9 +214,11 @@ impl SpriteId {
         match self {
             GoalFlag | Grate => (16, 32),
             HanBraced | HanPlunge | HanYank => (16, 20),
-            HanParachute => (16, 24),
+            HanParachute | YavanWalk | YavanStare => (16, 24),
+            MenorahDark | MenorahLit | Carob => (32, 32),
+            Rashbi => (32, 24),
                 Throne => (32, 32),
-            Fly | IconNugget | IconLock | IconHorn | IconNote | IconSweat | IconJitters => (8, 8),
+            Fly | IconScroll | IconNugget | IconLock | IconHorn | IconNote | IconSweat | IconJitters => (8, 8),
             Particle => (2, 2),
             Note => (6, 7),
             Wisp => (4, 6),
@@ -201,7 +229,7 @@ impl SpriteId {
 }
 
 /// Render every frame of a sprite as plain RGBA8 (sRGB) pixels. Pure: no Bevy app needed.
-/// World numbers outside 1..=5 are clamped.
+/// World numbers outside 1..=6 are clamped.
 pub fn render(id: SpriteId) -> Vec<Pixels> {
     use SpriteId::*;
     match id {
@@ -274,6 +302,18 @@ pub fn render(id: SpriteId) -> Vec<Pixels> {
         BeatRed => gadgets::beat_red(),
         BeatBlue => gadgets::beat_blue(),
         Grate => gadgets::grate(),
+        TorahScroll => chanukah::torah(),
+        YavanWalk => chanukah::yavan_walk(),
+        YavanStare => chanukah::yavan_stare(),
+        DreidelSpin => chanukah::dreidel_spin(),
+        DreidelDown => chanukah::dreidel_down(),
+        DreidelCoin => chanukah::coin(),
+        MenorahDark => chanukah::menorah_dark(),
+        MenorahLit => chanukah::menorah_lit(),
+        Rashbi => chanukah::rashbi(),
+        Carob => chanukah::carob(),
+        CaveBack => backdrops::cave_back(),
+        IconScroll => chanukah::icon_scroll(),
     }
 }
 
@@ -317,7 +357,7 @@ mod tests {
     #[test]
     fn every_world_is_covered() {
         let all = SpriteId::all();
-        for w in 1..=5 {
+        for w in 1..=6 {
             for id in [
                 SpriteId::GroundTop(w),
                 SpriteId::GroundFill(w),

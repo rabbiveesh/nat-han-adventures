@@ -17,10 +17,14 @@ pub enum Music {
     Victory,
     /// Side B's tunes, 1..=[`Music::SIDE_B_TUNES`] ([`Music::side_b`] picks one).
     SideB(u8),
+    /// The dreidel level (Chanukah): I Have a Little Dreidel.
+    Dreidel,
+    /// The dreidel level's wrong cave: Bar Yochai.
+    BarYochai,
 }
 
 impl Music {
-    pub const ALL: [Music; 12] = [
+    pub const ALL: [Music; 14] = [
         Music::Title,
         Music::World(1),
         Music::World(2),
@@ -33,6 +37,8 @@ impl Music {
         Music::SideB(2),
         Music::SideB(3),
         Music::SideB(4),
+        Music::Dreidel,
+        Music::BarYochai,
     ];
 
     /// How many tunes Side B has.

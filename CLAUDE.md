@@ -139,6 +139,14 @@ It's a (loving) prank on the dev's brother: keep it cartoonish and silly, never 
   until the next decision; all ten open World 4, `Progress::world_4_unlocked`) and name its closing stretch (`shout:`, a column or `row N` in a tower; shout
   choruses): `src/game/secret.rs`. How a NAT ALONE level is built (the design checklist every level
   follows, per-level notes, lessons): `docs/level-design.md`; `scripts/held-gaps <tour>` checks its flow rule.
+- `src/game/dreidel.rs` THE DREIDEL LEVEL (Chanukah; CHANUKAH on the title, `NATHAN_DREIDEL=1`,
+  `?dreidel=1`): `levels/chanukah/dreidel.txt`, `world: 6` (the Maccabee mountains), Nat with a
+  little dreidel for a buddy (`Buddy`: it hops in front of the nearest Yavan and spins; he stares,
+  harmless, then it topples and needs a breather). Yevanim (`Yavan`, grid `Y`) march and splat Nat
+  (`DeathCause::Yavan`); Torah scrolls (grid `t`) hide in the caves (`cave@`), and `scrolls:` of them
+  light the menorah (the goal, locked till then). One cave (`wrongcave@`, `rashbi@`) is Rabbi Shimon
+  bar Yochai's: WRONG CAVE, and the band plays Bar Yochai (`Music::BarYochai`) while Nat's in it.
+  The marks come out before `Level::parse` (`dreidel::parse`); `tests/dreidel.rs`.
 - `src/ui/` title, level select, HUD, the band's counter strip (`strip.rs`: charge, then Down
   calls the band) and its teaching (`lesson.rs`: nothing freezes; the levels teach what you can see, one line under the strip
   teaches each band counter, the call and Han's head trick (back after deaths at a spot), a key bubble over Nat teaches the
