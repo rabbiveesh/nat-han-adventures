@@ -439,6 +439,9 @@ pub fn arranged(role: Role, band: &BandPlan, orns: Orns) -> Orns {
                     Orn::Octave,
                 ],
             ),
+            // Playing the tune, the bar lines stay where they are: no bar pushed half a beat
+            // late, no bar turned into a cross-rhythm (Veesh: "beat 1 of bar 2 is late").
+            Chorus::Head | Chorus::TwoFeel => drop(&mut o, &[Orn::Displace, Orn::Hemiola]),
             _ => {}
         },
         Role::Comp => {
