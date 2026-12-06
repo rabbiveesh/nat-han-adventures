@@ -60,10 +60,12 @@ impl Rendered {
     }
 }
 
-/// Swing a track: an 8th note (or 8th rest) that starts on an off-beat 8th position starts
-/// `swing` 8ths late, and the event right before it is lengthened to meet it. Nothing else moves:
-/// 16ths, dotted rhythms, quarters and every downbeat stay put, and since each event is placed
-/// from its own unswung time, no error ever accumulates.
+/// Swing a track: a note (or rest) an 8th or longer that starts on an off-beat 8th position
+/// starts `swing` 8ths late, and the event right before it is lengthened to meet it: the off-beat
+/// 8ths, and the syncopations (a quarter or longer pushed onto the "and") with them, so they land
+/// on the band's swung "and" and not ahead of it. Nothing else moves: 16ths, dotted rhythms and
+/// every downbeat stay put, and since each event is placed from its own unswung time, no error
+/// ever accumulates.
 pub fn apply_swing(track: &Track, swing: f32) -> Track {
     apply_swing_in(track, swing, 4.0)
 }
@@ -81,7 +83,7 @@ pub fn apply_swing_in(track: &Track, swing: f32, bar_beats: f64) -> Track {
         let frac = e.start - e.start.floor();
         let in_bar = e.start.rem_euclid(bar_beats);
         let pulse = pulses.iter().any(|p| (p - in_bar).abs() < EPS);
-        (frac - 0.5).abs() < EPS && (e.dur - 0.5).abs() < EPS && !pulse
+        (frac - 0.5).abs() < EPS && e.dur > 0.5 - EPS && !pulse
     };
     let ev = &track.events;
     let start = |e: &Event| if swung(e) { e.start + delay } else { e.start };
@@ -431,6 +433,20 @@ mod tests {
     /// Sample index where the signal first becomes audible after `from`.
     fn onset(x: &[f32], from: usize) -> usize {
         from + x[from..].iter().position(|v| v.abs() > 0.01).unwrap()
+    }
+
+    #[test]
+    fn swing_delays_offbeat_syncopations() {
+        // "r8 e4 e8 f4 e4": the quarter pushed onto the and of 1 lands on the swung and, like the
+        // 8th on the and of 2 (and like the band's), the rest before it stretching to meet it.
+        let t = mml::parse("r8 e4 e8 f4 e4 a8 e4.", Channel::Melodic).unwrap();
+        let sw = apply_swing(&t, 1.0 / 3.0);
+        let starts: Vec<f64> = sw.events.iter().map(|e| e.start).collect();
+        let d = 1.0 / 6.0;
+        let want = [0.0, 0.5 + d, 1.5 + d, 2.0, 3.0, 4.0, 4.5 + d];
+        for (got, want) in starts.iter().zip(want) {
+            assert!((got - want).abs() < 1e-6, "{starts:?}");
+        }
     }
 
     #[test]
