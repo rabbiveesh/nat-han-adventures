@@ -1283,6 +1283,7 @@ fn shape_line(ctx: &Ctx, band: &mut [NoteEvent]) {
     let mid = (lo + hi) / 2.0;
     let arc = [-1, -1, 0, 0, 0, 1, 1, 0][ctx.bar.song_bar % SECTION];
     let starts: Vec<f64> = idx.iter().map(|&i| ctx.rel(&band[i])).collect();
+    let mut leads_in = Vec::new();
     for (k, &i) in idx.iter().enumerate() {
         let e = &band[i];
         let (b, d) = (starts[k], ctx.len(e));
@@ -1298,6 +1299,7 @@ fn shape_line(ctx: &Ctx, band: &mut [NoteEvent]) {
         }
         if on_before_and {
             v -= 2;
+            leads_in.push(k);
         }
         if d >= 1.5 {
             v += 1;
@@ -1309,6 +1311,16 @@ fn shape_line(ctx: &Ctx, band: &mut [NoteEvent]) {
         e.volume = (e.volume as i32 - 1 + v).clamp(2, 15) as u8;
         if d >= 1.5 && e.fx.swell == 0 && e.fx.fall == 0 {
             e.fx.swell = 6;
+        }
+    }
+    // An on-beat 8th leans into its "and" but never vanishes under it: at most a step below the
+    // next note on its channel. (Ghosted further, the beat goes missing and the "and" sounds like
+    // the first note, late: Veesh's Yevanim, "c8 d8" on beat 3.)
+    for k in leads_in {
+        let ch = band[idx[k]].ch;
+        if let Some(&j) = idx[k + 1..].iter().find(|&&j| band[j].ch == ch) {
+            let floor = band[j].volume.saturating_sub(1);
+            band[idx[k]].volume = band[idx[k]].volume.max(floor);
         }
     }
 }
