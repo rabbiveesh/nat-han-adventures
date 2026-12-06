@@ -22,8 +22,6 @@ pub enum View {
     Instruments,
     /// The band's thinking: each musician's decisions bar by bar as it plays.
     Thinking,
-    /// Tap a tune in: rough pitches, then the rhythm tapped (`crate::tap`).
-    Tap,
 }
 
 impl View {
@@ -34,7 +32,6 @@ impl View {
             "text" => Some(View::Text),
             "instruments" | "inst" => Some(View::Instruments),
             "thinking" | "think" => Some(View::Thinking),
-            "tap" => Some(View::Tap),
             _ => None,
         }
     }
@@ -170,7 +167,6 @@ pub struct Editor {
     pub feels: Vec<Feel>,
     /// Every bar committed lately, by absolute engine bar (the Thinking view).
     pub thinking: std::collections::BTreeMap<u64, CommittedBar>,
-    pub tap: crate::tap::TapUi,
 }
 
 /// Where `music/` is: the engine crate's folder (`crates/bandstand`).
@@ -249,7 +245,6 @@ impl Editor {
             now: 0.0,
             feels: Vec::new(),
             thinking: Default::default(),
-            tap: Default::default(),
         }
     }
 
@@ -394,7 +389,6 @@ impl Editor {
         match self.view {
             View::Tracker | View::Instruments => self.tracker.row / self.rows_per_bar().max(1),
             View::Piano | View::Thinking => self.piano.first_bar,
-            View::Tap => self.tap.bar,
             View::Text => self.text_cursor_beat().map_or(0, |b| (b / self.bar_beats()).floor() as usize),
         }
         .min(self.bars().saturating_sub(1))
@@ -417,9 +411,6 @@ impl Editor {
     }
 
     pub fn set_view(&mut self, v: View) {
-        if self.view == View::Tap && v != View::Tap {
-            self.tap_stop();
-        }
         self.view = v;
     }
 
@@ -551,7 +542,6 @@ impl Editor {
             self.complain(e);
         }
         self.note_feels();
-        self.tap_tick();
         if self.player.playing {
             if self.player.published.state.finished {
                 self.player.stop();

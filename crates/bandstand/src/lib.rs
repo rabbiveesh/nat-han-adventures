@@ -88,7 +88,6 @@ pub mod mml;
 pub mod music;
 pub mod sfx;
 pub mod synth;
-pub mod tap;
 pub mod theory;
 pub mod tuning;
 pub mod waltz;

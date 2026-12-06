@@ -6,7 +6,6 @@ pub mod feed;
 pub mod instruments;
 pub mod left;
 pub mod piano;
-pub mod tap;
 pub mod text;
 pub mod thinking;
 pub mod top;
@@ -41,7 +40,6 @@ pub fn frame(ed: &mut Editor, ctx: &egui::Context) {
             View::Text => text::ui(ed, ui),
             View::Instruments => instruments::ui(ed, ui),
             View::Thinking => thinking::ui(ed, ui),
-            View::Tap => tap::ui(ed, ui),
         }
     });
 }
@@ -71,11 +69,6 @@ fn keys(ed: &mut Editor, ctx: &egui::Context) {
     if run {
         let bar = ed.cursor_bar();
         ed.play_from(bar);
-    }
-    if ed.view == View::Tap && !typing {
-        // Space is the tap key here (and not the transport).
-        tap::keys(ed, ctx);
-        return;
     }
     if typing {
         return;
