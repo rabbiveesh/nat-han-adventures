@@ -31,10 +31,12 @@ mod theme;
 mod views;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
+use bevy::winit::{UpdateMode, WinitSettings};
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use nat_han_adventures::audio::live::chorus::{Call as ChorusCall, Chorus};
 use nat_han_adventures::audio::live::feel::Feel;
@@ -214,8 +216,28 @@ fn main() {
             commands.spawn(Camera2d);
         })
         .add_systems(EguiPrimaryContextPass, ui)
-        .add_systems(Update, script)
+        .add_systems(Update, (script, pace))
         .run();
+}
+
+/// How often the editor wakes: only on input when idle (it used to redraw flat out, a core
+/// or more for nothing), a frame a vsync while the music plays (the playhead and
+/// the gameplay feed move), and flat out for the command line's scripts.
+fn pace(ed: NonSend<Editor>, args: Res<Args>, mut winit: ResMut<WinitSettings>) {
+    let scripted = args.capture.is_some() || args.screenshot.is_some();
+    let busy = ed.player.playing;
+    let (focused, unfocused) = if scripted {
+        (UpdateMode::Continuous, UpdateMode::Continuous)
+    } else if busy {
+        (UpdateMode::reactive(Duration::from_secs_f64(1.0 / 60.0)), UpdateMode::reactive_low_power(Duration::from_secs_f64(1.0 / 30.0)))
+    } else {
+        // (Half a second: the status line and the hot swap's debounce still come round.)
+        (UpdateMode::reactive(Duration::from_millis(500)), UpdateMode::reactive_low_power(Duration::from_secs(2)))
+    };
+    if winit.focused_mode != focused || winit.unfocused_mode != unfocused {
+        winit.focused_mode = focused;
+        winit.unfocused_mode = unfocused;
+    }
 }
 
 /// The editor's time: real, or (`--capture`) a frame's worth each frame.
