@@ -1,7 +1,7 @@
 //! Music hook: how hard the player is pushing, as a mood the band can follow.
 
 use super::profile::{PlayerProfile, RecentRoom};
-use super::skill::Skill;
+use super::skill::SkillSet;
 use super::window::Outcome;
 
 /// How the band should feel. Struggling → calmer and sparser; flying → hotter and looser.
@@ -22,12 +22,12 @@ pub const MOOD_DECAY: f32 = 0.7;
 
 /// The mood from the profile's recent rooms ([`PlayerProfile::recent`]), its assists and its
 /// spreads. Neutral with no history.
-pub fn band_mood(profile: &PlayerProfile) -> BandMood {
+pub fn band_mood<S: SkillSet>(profile: &PlayerProfile<S>) -> BandMood {
     band_mood_from(profile, &profile.recent)
 }
 
 /// [`band_mood`] over an explicit list of recent rooms (oldest first).
-pub fn band_mood_from(profile: &PlayerProfile, recent: &[RecentRoom]) -> BandMood {
+pub fn band_mood_from<S: SkillSet>(profile: &PlayerProfile<S>, recent: &[RecentRoom]) -> BandMood {
     if recent.is_empty() {
         return BandMood::NEUTRAL;
     }
@@ -52,7 +52,7 @@ pub fn band_mood_from(profile: &PlayerProfile, recent: &[RecentRoom]) -> BandMoo
     let clean = clean / wsum;
     let toots = toots / wsum;
     let pace = if psum > 0.0 { pace / psum } else { 0.5 };
-    let spread = Skill::ALL.iter().map(|s| profile.skill(*s).spread).sum::<f32>() / Skill::COUNT as f32;
+    let spread = S::all().iter().map(|s| profile.skill(*s).spread).sum::<f32>() / S::count() as f32;
     let calm = profile.assists + if profile.frustrated() { 0.2 } else { 0.0 };
     BandMood {
         intensity: (0.1 + 0.5 * clean + 0.3 * pace + 0.1 * toots - 0.3 * calm).clamp(0.0, 1.0),

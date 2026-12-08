@@ -1,9 +1,9 @@
 //! [`PlayerProfile`] and its pure reducer, [`reduce`].
 
 use super::assist::AssistLevers;
-use super::calibration::{CALIBRATION_SKILL, Calibration, Placement, Probe};
+use super::calibration::{Calibration, Placement, Probe};
 use super::frustration::{self, FrustrationSignal};
-use super::skill::{Band, MAX_BAND, MIN_BAND, Skill};
+use super::skill::{Band, MAX_BAND, MIN_BAND, SkillSet};
 use super::window::{Outcome, RollingWindow, WindowEntry};
 
 // ─── Tuning (see the module docs / README for how these were picked) ─────────
@@ -98,10 +98,10 @@ impl SkillState {
 
 /// A room the game said it started and hasn't finished yet.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ActiveRoom {
+pub struct ActiveRoom<S> {
     pub room_id: u64,
     /// Each skill with the band it's played at, plus the skill's center and epoch at start.
-    pub skills: Vec<RoomSkill>,
+    pub skills: Vec<RoomSkill<S>>,
     pub expected_deaths: u32,
     pub par_secs: Option<f32>,
     /// Assist dial when the room started.
@@ -113,8 +113,8 @@ pub struct ActiveRoom {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RoomSkill {
-    pub skill: Skill,
+pub struct RoomSkill<S> {
+    pub skill: S,
     pub band: Band,
     pub center: Band,
     pub epoch: u32,
@@ -133,24 +133,24 @@ pub struct RecentRoom {
 /// Something the caller should react to, produced by the last [`reduce`]. Internal only: none
 /// of these is ever shown to the player as a label.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Cue {
+pub enum Cue<S> {
     /// Han should say something encouraging.
     Encourage(FrustrationSignal),
     /// A skill's center went up (for logs / the simulator).
-    Promoted(Skill, Band),
+    Promoted(S, Band),
     /// A skill's center went down after sustained struggle.
-    Demoted(Skill, Band),
+    Demoted(S, Band),
     /// A skill's center was eased down because of frustration.
-    Eased(Skill, Band),
+    Eased(S, Band),
     /// The placement rooms are over; bands and assists were set.
     Calibrated(Placement),
 }
 
 /// Everything the adaptive engine knows about the player. Update it only with [`reduce`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct PlayerProfile {
-    /// Indexed by [`Skill::index`].
-    pub skills: [SkillState; Skill::COUNT],
+pub struct PlayerProfile<S> {
+    /// Indexed by [`SkillSet::index`].
+    pub skills: Vec<SkillState>,
     /// The global assist dial, 0..1. See [`AssistLevers`].
     pub assists: f32,
     /// Clean clears in a row. Display only: it never moves a band.
@@ -160,23 +160,23 @@ pub struct PlayerProfile {
     pub recent: Vec<RecentRoom>,
     /// Rooms left of "go easy" skill picking after a frustration.
     pub frustration_cooldown: u8,
-    pub room: Option<ActiveRoom>,
+    pub room: Option<ActiveRoom<S>>,
     pub rooms_played: u32,
     /// What the last event asked the caller to do.
-    pub cues: Vec<Cue>,
+    pub cues: Vec<Cue<S>>,
 }
 
-impl Default for PlayerProfile {
+impl<S: SkillSet> Default for PlayerProfile<S> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl PlayerProfile {
+impl<S: SkillSet> PlayerProfile<S> {
     /// A new player: everything at band 1, calibration pending.
     pub fn new() -> Self {
         PlayerProfile {
-            skills: std::array::from_fn(|_| SkillState::new(MIN_BAND)),
+            skills: (0..S::count()).map(|_| SkillState::new(MIN_BAND)).collect(),
             assists: 0.0,
             streak: 0,
             calibration: Calibration::default(),
@@ -191,17 +191,17 @@ impl PlayerProfile {
     /// A player past calibration with every skill centered at `band` (tests, tools).
     pub fn calibrated(band: Band) -> Self {
         PlayerProfile {
-            skills: std::array::from_fn(|_| SkillState::new(band.clamp(MIN_BAND, MAX_BAND))),
+            skills: (0..S::count()).map(|_| SkillState::new(band.clamp(MIN_BAND, MAX_BAND))).collect(),
             calibration: Calibration::finished(),
             ..Self::new()
         }
     }
 
-    pub fn skill(&self, skill: Skill) -> &SkillState {
+    pub fn skill(&self, skill: S) -> &SkillState {
         &self.skills[skill.index()]
     }
 
-    pub fn center(&self, skill: Skill) -> Band {
+    pub fn center(&self, skill: S) -> Band {
         self.skill(skill).center
     }
 
@@ -221,7 +221,7 @@ impl PlayerProfile {
     /// Does the player find `skill` easy at `band`? At least [`EASY_AT`] clean over at least
     /// [`EASY_EVIDENCE`] remembered rooms (and story segments) at that band or harder. A death
     /// at an easy skill is a slip the band laughs at (`crate::game::adaptive::EasySkills`).
-    pub fn finds_easy(&self, skill: Skill, band: Band) -> bool {
+    pub fn finds_easy(&self, skill: S, band: Band) -> bool {
         let (rate, n) = self.skill(skill).window.at_or_above(band);
         n >= EASY_EVIDENCE && rate.unwrap_or(0.0) >= EASY_AT
     }
@@ -244,12 +244,12 @@ pub struct RoomResult {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum AdaptEvent {
+pub enum AdaptEvent<S> {
     /// A room began. Starting the same `room_id` again before finishing it is a restart.
     RoomStarted {
         room_id: u64,
         /// The skills the room exercises and the band of each.
-        skills: Vec<(Skill, Band)>,
+        skills: Vec<(S, Band)>,
         /// Deaths the room is designed to cost (stain rooms need dying). Never held against you.
         expected_deaths: u32,
         /// A reasonable time to clear, if the room has one (calibration, music mood).
@@ -263,11 +263,11 @@ pub enum AdaptEvent {
     /// exercised went, at the band it stands for (the level's number), with the assist dial it
     /// was played at. Joins the skills' windows like a room; once calibrated, a skill's band can
     /// move on it the same way (promote, demote, widen). Never touches the free-play dial.
-    Evidence { skills: Vec<(Skill, Band, Outcome)>, assists: f32 },
+    Evidence { skills: Vec<(S, Band, Outcome)>, assists: f32 },
     /// A skill became available to free play. If it was never played, its center starts at the
     /// mean center of the skills that have been played, minus [`UNLOCK_OFFSET`] (so a strong
     /// player doesn't grind a new mechanic up from band 1).
-    SkillUnlocked(Skill),
+    SkillUnlocked(S),
 }
 
 // ─── Reducer ─────────────────────────────────────────────────────────────────
@@ -275,7 +275,7 @@ pub enum AdaptEvent {
 /// The next profile after `event`. Pure: same input, same output; `state` is consumed and a new
 /// profile is returned (clone first to keep the old one). [`PlayerProfile::cues`] holds what
 /// this event asks of the caller.
-pub fn reduce(state: PlayerProfile, event: AdaptEvent) -> PlayerProfile {
+pub fn reduce<S: SkillSet>(state: PlayerProfile<S>, event: AdaptEvent<S>) -> PlayerProfile<S> {
     let state = PlayerProfile { cues: Vec::new(), ..state };
     match event {
         AdaptEvent::RoomStarted { room_id, skills, expected_deaths, par_secs } => {
@@ -295,7 +295,7 @@ pub fn reduce(state: PlayerProfile, event: AdaptEvent) -> PlayerProfile {
     }
 }
 
-fn evidence(state: PlayerProfile, played: &[(Skill, Band, Outcome)], assists: f32) -> PlayerProfile {
+fn evidence<S: SkillSet>(state: PlayerProfile<S>, played: &[(S, Band, Outcome)], assists: f32) -> PlayerProfile<S> {
     let mut skills = state.skills.clone();
     for &(skill, band, outcome) in played {
         let st = &skills[skill.index()];
@@ -306,13 +306,13 @@ fn evidence(state: PlayerProfile, played: &[(Skill, Band, Outcome)], assists: f3
     if s.calibrating() {
         return s;
     }
-    let mut judged: Vec<Skill> = played.iter().map(|p| p.0).collect();
+    let mut judged: Vec<S> = played.iter().map(|p| p.0).collect();
     judged.sort();
     judged.dedup();
     judge(s, &judged)
 }
 
-fn skill_unlocked(state: PlayerProfile, skill: Skill) -> PlayerProfile {
+fn skill_unlocked<S: SkillSet>(state: PlayerProfile<S>, skill: S) -> PlayerProfile<S> {
     if state.calibrating() || !state.skill(skill).window.entries.is_empty() {
         return state;
     }
@@ -328,13 +328,13 @@ fn skill_unlocked(state: PlayerProfile, skill: Skill) -> PlayerProfile {
     PlayerProfile { skills, ..state }
 }
 
-fn room_started(
-    state: PlayerProfile,
+fn room_started<S: SkillSet>(
+    state: PlayerProfile<S>,
     room_id: u64,
-    skills: Vec<(Skill, Band)>,
+    skills: Vec<(S, Band)>,
     expected_deaths: u32,
     par_secs: Option<f32>,
-) -> PlayerProfile {
+) -> PlayerProfile<S> {
     if let Some(room) = state.room.clone().filter(|r| r.room_id == room_id) {
         let room = ActiveRoom { restarts: room.restarts + 1, ..room };
         if !room.frustrated
@@ -364,7 +364,7 @@ fn room_started(
     PlayerProfile { room: Some(room), ..state }
 }
 
-fn room_finished(state: PlayerProfile, result: RoomResult) -> PlayerProfile {
+fn room_finished<S: SkillSet>(state: PlayerProfile<S>, result: RoomResult) -> PlayerProfile<S> {
     let Some(room) = state.room.clone() else { return state };
     let excess = result.deaths.saturating_sub(room.expected_deaths);
     let after_cleans = state.recent.len() >= CARELESS_AFTER_CLEAN
@@ -443,12 +443,12 @@ fn room_finished(state: PlayerProfile, result: RoomResult) -> PlayerProfile {
         return s;
     }
 
-    let judged: Vec<Skill> = room.skills.iter().map(|rs| rs.skill).collect();
+    let judged: Vec<S> = room.skills.iter().map(|rs| rs.skill).collect();
     judge(s, &judged)
 }
 
 /// Promote / demote / widen each of `judged` (the skills a room or segment exercised).
-fn judge(mut s: PlayerProfile, judged: &[Skill]) -> PlayerProfile {
+fn judge<S: SkillSet>(mut s: PlayerProfile<S>, judged: &[S]) -> PlayerProfile<S> {
     let mut cues = Vec::new();
     let mut skills = s.skills.clone();
     for &skill in judged {
@@ -511,12 +511,12 @@ pub fn should_demote(st: &SkillState) -> bool {
 /// *stretch* room (played above the center): then the stretch was the problem, not the
 /// center, so only the spread narrows (dropping a sound center there caused re-climb
 /// oscillation in the simulator).
-fn ease(state: PlayerProfile, room_skills: &[RoomSkill], signal: FrustrationSignal) -> PlayerProfile {
+fn ease<S: SkillSet>(state: PlayerProfile<S>, room_skills: &[RoomSkill<S>], signal: FrustrationSignal) -> PlayerProfile<S> {
     let mut cues = state.cues.clone();
     cues.push(Cue::Encourage(signal));
     let mut skills = state.skills.clone();
-    let pushing: Vec<&RoomSkill> = room_skills.iter().filter(|rs| rs.band >= rs.center).collect();
-    let targets: Vec<&RoomSkill> = if pushing.is_empty() { room_skills.iter().take(1).collect() } else { pushing };
+    let pushing: Vec<&RoomSkill<S>> = room_skills.iter().filter(|rs| rs.band >= rs.center).collect();
+    let targets: Vec<&RoomSkill<S>> = if pushing.is_empty() { room_skills.iter().take(1).collect() } else { pushing };
     if state.calibration.done {
         for rs in targets {
             let st = &skills[rs.skill.index()];
@@ -549,17 +549,17 @@ fn frustration_bump(assists: f32) -> f32 {
     FRUSTRATION_ASSISTS * (1.0 - assists)
 }
 
-fn calibration_room(
-    s: PlayerProfile,
-    room: &ActiveRoom,
+fn calibration_room<S: SkillSet>(
+    s: PlayerProfile<S>,
+    room: &ActiveRoom<S>,
     clean: bool,
     time_ratio: Option<f32>,
     signal: Option<FrustrationSignal>,
-) -> PlayerProfile {
+) -> PlayerProfile<S> {
     let band = room
         .skills
         .iter()
-        .find(|rs| rs.skill == CALIBRATION_SKILL)
+        .find(|rs| rs.skill == S::calibration())
         .or(room.skills.first())
         .map(|rs| rs.band)
         .unwrap_or(MIN_BAND);
@@ -572,10 +572,10 @@ fn calibration_room(
         return s;
     }
     let p = s.calibration.placement();
-    let skills = std::array::from_fn(|i| {
-        let center = if Skill::ALL[i] == CALIBRATION_SKILL { p.band } else { p.band.saturating_sub(1).max(MIN_BAND) };
+    let skills = (0..S::count()).map(|i| {
+        let center = if S::all()[i] == S::calibration() { p.band } else { p.band.saturating_sub(1).max(MIN_BAND) };
         SkillState { center, spread: p.spread, window: RollingWindow::default(), epoch: s.skills[i].epoch + 1, fell_from: None }
-    });
+    }).collect();
     let mut cues = s.cues.clone();
     cues.push(Cue::Calibrated(p));
     PlayerProfile {

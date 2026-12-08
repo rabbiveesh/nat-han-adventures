@@ -343,7 +343,7 @@ impl SimRun {
             frustrations,
             mean_assists: mean(&|r| r.assists),
             maxed_assists: mean(&|r| if r.assists >= 0.9 { 1.0 } else { 0.0 }),
-            final_centers: self.profile.skills.each_ref().map(|s| s.center),
+            final_centers: std::array::from_fn(|i| self.profile.skills[i].center),
         }
     }
 }
