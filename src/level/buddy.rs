@@ -12,7 +12,7 @@ use super::{Level, TILE};
 use crate::audio::Harmony;
 use crate::game::{
     BOOST_SPEED, Body, Carrier, Contact, FIRED_UP_SPEED, Fall, WEAK_BOOST_SPEED, GIANT_STEPS_GRAVITY, GIANT_STEPS_SPEED, Groove, THROW_CARRY, THROW_SPEED, han_carrier, move_towards,
-    step_body, tuning::*, HanHead, TileMood,
+    step_body, tuning::*, HanHead, fall_of, player_body, tile_mood,
 };
 
 /// Han's top running speed (px/s): a touch faster than Nat's, so he can catch up.
@@ -78,7 +78,7 @@ impl HanPhys {
             1.0
         };
         HanPhys {
-            fall: Fall { gravity, max_fall: MAX_FALL * (gravity / GRAVITY).sqrt(), tiles: TileMood::of(groove) },
+            fall: Fall { gravity, max_fall: MAX_FALL * (gravity / GRAVITY).sqrt(), tiles: tile_mood(groove) },
             speed: HAN_RUN_SPEED * speed,
             ground_accel: GROUND_ACCEL * speed,
             air_accel: AIR_ACCEL * speed,
@@ -95,7 +95,7 @@ impl HanPhys {
     pub fn side_b(groove: &Groove) -> HanPhys {
         let g = groove;
         HanPhys {
-            fall: Fall { gravity: GRAVITY * g.gravity_scale, max_fall: MAX_FALL * g.fall_scale(), tiles: TileMood::of(g) },
+            fall: Fall { gravity: GRAVITY * g.gravity_scale, max_fall: MAX_FALL * g.fall_scale(), tiles: tile_mood(g) },
             speed: RUN_SPEED * g.speed_scale,
             ground_accel: GROUND_ACCEL * g.speed_scale,
             air_accel: AIR_ACCEL * g.speed_scale,
@@ -403,11 +403,11 @@ pub fn chain_try(
     let edge_x = start.x + d * (TILE / 2.0);
     let mut nat = start - Vec2::new(d * 2.0 * TILE, 0.0);
     let mut groove = Groove::of(Harmony::Quartal);
-    let mut nb = Body::player();
+    let mut nb = player_body();
     nb.on_ground = true;
     nb.vel.x = d * RUN_SPEED * groove.speed_scale;
     let mut han = nat - Vec2::new(d * FOLLOW_GAP, 0.0);
-    let mut hb = Body::player();
+    let mut hb = player_body();
     hb.on_ground = true;
     hb.vel.x = nb.vel.x;
     let mut hctl = HanCtl::default();
@@ -436,7 +436,7 @@ pub fn chain_try(
         let mut input = if nb.riding == Some(han_id) {
             HanInput::default() // braced: no taxi rides
         } else {
-            intercept(&hk, &nk, hctl.toots_left, Fall::of(&groove).gravity, floor_ahead)
+            intercept(&hk, &nk, hctl.toots_left, fall_of(&groove).gravity, floor_ahead)
         };
         if !jumped {
             input = HanInput { dir: d, speed: 1.0, ..default() };
@@ -490,7 +490,7 @@ pub fn chain_try(
             }
         }
         let carriers: Vec<Carrier> = han_carrier(han_id, han, han_prev, &head).into_iter().collect();
-        let contact = step_body(level, &mut nat, &mut nb, Fall::of(&groove), &carriers, &[], &[], DT);
+        let contact = step_body(level, &mut nat, &mut nb, fall_of(&groove), &carriers, &[], &[], DT);
         if nat.y + HALF.y < 0.0 {
             return None; // fell out of the level
         }

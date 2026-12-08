@@ -1,15 +1,14 @@
 //! The disguised placement test: the first free-play rooms ("Han checks your plumbing").
 //!
-//! Probe rooms exercise [`CALIBRATION_SKILL`]. The first is at [`START_BAND`]; a clean clear
+//! Probe rooms exercise the game's [`super::SkillSet::calibration`] skill. The first is at [`START_BAND`]; a clean clear
 //! moves the next probe up [`UP_STEP`] bands, a struggle down [`DOWN_STEP`]. It stops as soon as
 //! ability is bracketed (a clean and a struggle), or the player bottoms out / tops out, and
 //! after [`MAX_PROBES`] rooms at most. Then [`Calibration::placement`] picks the starting bands,
 //! spread and assists. Time-to-clear (relative to the room's par) can only *raise* the
 //! placement (a fast clean clear) or widen the spread; slow never counts against anyone.
 
-use super::skill::{Band, MAX_BAND, MIN_BAND, Skill, clamp_band};
+use super::skill::{Band, MAX_BAND, MIN_BAND, clamp_band};
 
-pub const CALIBRATION_SKILL: Skill = Skill::Precision;
 pub const START_BAND: Band = 3;
 pub const UP_STEP: i32 = 2;
 pub const DOWN_STEP: i32 = 1;
@@ -36,7 +35,7 @@ pub struct Probe {
 /// Where calibration landed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placement {
-    /// Starting center for [`CALIBRATION_SKILL`]; other skills start one lower (min 1),
+    /// Starting center for the calibration skill; other skills start one lower (min 1),
     /// since they haven't been seen yet.
     pub band: Band,
     pub spread: f32,

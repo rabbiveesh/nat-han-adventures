@@ -1,0 +1,10 @@
+[package]
+name = "adapt_engine"
+version = "0.1.0"
+edition = "2024"
+description = "An adaptive difficulty engine: per-skill bands, silent assists, frustration, calibration, the band's mood. Pure reducers, no engine."
+license = "MIT"
+publish = false
+
+[dependencies]
+rand = "0.9"
