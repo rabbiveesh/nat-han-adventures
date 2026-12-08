@@ -55,8 +55,9 @@
 //!   `r4&r8` extends a rest. `&` before a rest/drum after a note is an error.
 //! - `[ ... ]` without a count repeats twice. State changes inside a repeat (octave, volume, ...)
 //!   carry over exactly as if the body were written out n times.
-//! - Swing (see [`synth::apply_swing`]) moves only 8th notes/rests that start on an off-beat 8th
-//!   position; the event just before is lengthened to meet them. 16ths, dotted rhythms and
+//! - Swing (see [`synth::apply_swing`]) moves only notes/rests an 8th or longer that start on an
+//!   off-beat 8th position (the off-beat 8ths, and syncopated quarters with them); the event just
+//!   before is lengthened to meet them. 16ths, dotted rhythms and
 //!   downbeats never move, and each event is placed from its own unswung time (no drift).
 //! - Notes play their full written length (with a ~2ms attack and ~8ms release inside it).
 //!   Drums ring for their natural length regardless of the written length (open hats are choked
