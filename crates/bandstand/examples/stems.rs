@@ -7,8 +7,12 @@
 //!     [--low unison|octave|pedal|pads|hits|tacet|alone]
 //!     [--upper soli|tutti|pads|punches|riff|answers|tacet] [--melody lead|trumpet|alto|tenor]
 //!     [--chorus shout|soli|...] [--passes N]
-//!     [--freedom 0..1]
+//!     [--freedom 0..1] [--lead-program N]
 //! ```
+//!
+//! `--lead-program` sets the lead channel's GM program (0 acoustic grand, 4 electric piano, ...)
+//! instead of rolling it from the seed: with `--melody lead`, the lead part is then a piano playing
+//! the tune and the solos over the piano part's comping.
 //!
 //! GeneralUser GS (S. Christian Collins; free for any music, commercial included) sounds
 //! far less like a keyboard than FluidR3 here: https://github.com/mrbumpy409/GeneralUser-GS.
@@ -48,8 +52,9 @@ fn main() {
     let chorus = flag(&mut args, "--chorus").map(|s| Chorus::parse(&s).unwrap_or_else(|| panic!("no chorus `{s}`")));
     let passes: u64 = flag(&mut args, "--passes").map_or(2, |s| s.parse().expect("passes"));
     let freedom_arg: Option<f32> = flag(&mut args, "--freedom").map(|s| s.parse().expect("freedom"));
+    let lead_program: Option<u8> = flag(&mut args, "--lead-program").map(|s| s.parse().expect("lead program (0..127)"));
     if args.len() < 2 {
-        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f]");
+        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f] [--lead-program N]");
         std::process::exit(2);
     }
     let font = FontVoicing::load(&std::fs::read(&args[0]).expect("read the soundfont")).expect("parse the soundfont");
@@ -78,7 +83,9 @@ fn main() {
         }
     };
     let freedom = freedom_arg.unwrap_or_else(|| 0.4 + 0.5 * roll() as f32);
-    let lead = [56, 56, 65, 66, 71][(roll() * 5.0) as usize];
+    // (Rolled even when given, so the same seed rolls the same everything else.)
+    let rolled_lead = [56, 56, 65, 66, 71][(roll() * 5.0) as usize];
+    let lead = lead_program.unwrap_or(rolled_lead);
 
     let song = library::load(&song_stem).unwrap_or_else(|e| panic!("{e}"));
     let config = EngineConfig { seed, horns, ..EngineConfig::default() };
