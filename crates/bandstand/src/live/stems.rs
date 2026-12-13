@@ -255,3 +255,175 @@ pub fn one_pianist(events: &mut Vec<NoteEvent>, beat: f64, seed: u64) {
     }
     events.extend(add);
 }
+
+/// A bar of the timeline, for [`guitar_comp`]: its samples, beats, and feel.
+#[derive(Debug, Clone, Copy)]
+pub struct GuitarBar {
+    pub start: u64,
+    pub end: u64,
+    pub beats: f64,
+    pub feel: super::feel::Feel,
+}
+
+/// Replace the rhythm guitar (channel `ch`) with a guitarist comping in each bar's feel, for
+/// guitar lead-vs-rhythm training data (the band's own guitar plays only Freddie Green, and only
+/// in swing):
+/// - swing: four to the bar, short low shells (root and seventh or third);
+/// - bossa: the thumb on the root on 1 and 3, chords on the syncopations of a two-bar figure;
+/// - samba: partido-alto sixteenths, short chords;
+/// - rock: eighth-note power chords (root, fifth, octave), palm-muted, opened up on 1 and 3;
+/// - funk: sixteenth-note chanks of three-note chords on the top strings, with muted ghosts.
+///
+/// Chords are the piano's latest (two bars back at most), rooted on the bass's note; every chord
+/// is strummed string by string (a few milliseconds apart; down strums low to high, up strums high
+/// to low), each string its own note. `seed` rolls the strum speed and the ghosts.
+pub fn guitar_comp(events: &mut Vec<NoteEvent>, bars: &[GuitarBar], ch: u8, sample_rate: u32, seed: u64) {
+    use super::feel::Feel;
+    let mut rng = seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1;
+    let mut roll = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        (rng >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut comp: Vec<NoteEvent> = events.iter().filter(|e| e.ch == 1 && matches!(e.sound, Sound::Arp(_))).copied().collect();
+    comp.sort_by_key(|e| e.start);
+    let mut bass: Vec<NoteEvent> = events.iter().filter(|e| e.ch == 2 && matches!(e.sound, Sound::Note(_))).copied().collect();
+    bass.sort_by_key(|e| e.start);
+    let Some(template) = comp.first().copied() else { return };
+    events.retain(|e| e.ch != ch);
+    let mut seq = events.iter().map(|e| e.seq).max().unwrap_or(0) + 1;
+    let strum_ms = 4.0 + 8.0 * roll();
+    let rate_hint = |b: &GuitarBar| (b.end - b.start) as f64 / b.beats; // samples per beat
+    let latest = |v: &[NoteEvent], t: u64, back: u64| -> Option<NoteEvent> {
+        let i = v.partition_point(|c| c.start <= t);
+        let c = *v.get(i.checked_sub(1)?)?;
+        (t - c.start <= back).then_some(c)
+    };
+    // Voicings, low to high.
+    let place = |pc: u8, lo: u8| lo + (pc + 12 - lo % 12) % 12;
+    let voicing = |pcs: &[u8], root: u8, kind: u8| -> Vec<u8> {
+        let iv = |x: u8| pcs.iter().any(|&p| (p + 12 - root) % 12 == x);
+        match kind {
+            // shell
+            0 => {
+                let r = place(root, 40);
+                let second = [10u8, 11, 3, 4].into_iter().find(|&x| iv(x)).unwrap_or(7);
+                let mut v = vec![r, r + second];
+                if iv(4) || iv(3) {
+                    let third = if iv(4) { 4 } else { 3 };
+                    if second >= 10 {
+                        v.push(r + 12 + third);
+                    }
+                }
+                v
+            }
+            // power
+            1 => {
+                let r = place(root, 40);
+                vec![r, r + 7, r + 12]
+            }
+            // top-string chank: third, seventh, ninth (what there is) above C4
+            2 => {
+                let mut want: Vec<u8> = [4u8, 3, 10, 11, 2, 9, 7].into_iter().filter(|&x| iv(x) || x == 2 || x == 7).map(|x| (root + x) % 12).collect();
+                want.dedup();
+                let mut v: Vec<u8> = want.into_iter().take(3).map(|p| place(p, 60)).collect();
+                v.sort_unstable();
+                v
+            }
+            // full strum: root low, then the chord tones upward, at least a minor third apart
+            _ => {
+                let mut v = vec![place(root, 40)];
+                let mut order: Vec<u8> = pcs.iter().map(|&p| (p + 12 - root) % 12).filter(|&x| x != 0).collect();
+                order.sort_unstable_by_key(|&x| [7u8, 4, 3, 10, 11, 2, 9, 5, 6, 1, 8].iter().position(|&y| y == x).unwrap_or(99));
+                order.insert(0, 0);
+                let mut last = v[0];
+                for x in order.iter().cycle().take(10) {
+                    let n = place((root + x) % 12, last + 3);
+                    if n > 71 || v.len() >= 5 {
+                        break;
+                    }
+                    if !v.contains(&n) {
+                        v.push(n);
+                        last = n;
+                    }
+                }
+                v
+            }
+        }
+    };
+    let mut add = Vec::new();
+    for (bi, b) in bars.iter().enumerate() {
+        let spb = rate_hint(b);
+        // (beat, length in beats, kind 0 shell/1 power/2 top/3 full, up-strum, volume scale, palm mute)
+        let mut hits: Vec<(f64, f64, u8, bool, f32, bool)> = Vec::new();
+        match b.feel {
+            Feel::Swing => {
+                for k in 0..b.beats as usize {
+                    hits.push((k as f64, 0.55, 0, false, if k % 2 == 1 { 1.0 } else { 0.85 }, false));
+                }
+            }
+            Feel::Bossa => {
+                let fig: &[f64] = if bi % 2 == 0 { &[0.0, 1.5, 3.0] } else { &[1.0, 2.5] };
+                for &p in fig {
+                    hits.push((p, 0.9, 3, false, 0.8, false));
+                }
+                for p in [0.0, 2.0] {
+                    hits.push((p, 1.4, 4, false, 0.9, false)); // the thumb: root alone (kind 4)
+                }
+            }
+            Feel::Samba => {
+                for &p in &[0.0, 0.75, 1.5, 2.0, 2.75, 3.5] {
+                    hits.push((p, 0.3, 3, roll() < 0.4, 0.85, false));
+                }
+            }
+            Feel::Rock => {
+                let mut k = 0.0;
+                while k < b.beats {
+                    let open = k == 0.0 || k == 2.0;
+                    hits.push((k, if open { 0.9 } else { 0.4 }, if open && roll() < 0.5 { 3 } else { 1 }, (k * 2.0) as u32 % 2 == 1, if open { 1.0 } else { 0.75 }, !open));
+                    k += 0.5;
+                }
+            }
+            Feel::Funk => {
+                for s in 0..(b.beats * 4.0) as usize {
+                    let p = s as f64 * 0.25;
+                    let main = [0.0, 0.75, 1.5, 1.75, 2.5, 3.0, 3.25, 3.75].contains(&p);
+                    if main {
+                        hits.push((p, 0.15, 2, s % 2 == 1, 1.0, false));
+                    } else if roll() < 0.35 {
+                        hits.push((p, 0.06, 2, s % 2 == 1, 0.35, true)); // a muted ghost
+                    }
+                }
+            }
+        }
+        for (p, len, kind, up, vol, mute) in hits {
+            let t = b.start + (p * spb) as u64;
+            if t >= b.end {
+                continue;
+            }
+            let Some(c) = latest(&comp, t + (0.1 * spb) as u64, (8.0 * spb) as u64) else { continue };
+            let pcs: Vec<u8> = c.sound.notes().iter().map(|n| n % 12).collect();
+            let root = latest(&bass, t + (0.1 * spb) as u64, (2.0 * spb) as u64)
+                .and_then(|e| e.sound.notes().first().copied())
+                .or_else(|| c.sound.notes().iter().min().copied())
+                .unwrap_or(48)
+                % 12;
+            let mut notes = if kind == 4 { vec![place(root, 40)] } else { voicing(&pcs, root, kind) };
+            if up {
+                notes.reverse();
+                notes.truncate(notes.len().min(3).max(1)); // up strums catch the top strings
+            }
+            let end = t + ((len * spb) as u64).max(1);
+            let step = strum_ms / 1000.0 * sample_rate as f64;
+            for (j, &n) in notes.iter().enumerate() {
+                let s = t + (j as f64 * step * if up { 0.7 } else { 1.0 }) as u64;
+                let vel = (template.volume as f32 * vol * if mute { 0.8 } else { 1.0 }).round().clamp(1.0, 15.0) as u8;
+                add.push(NoteEvent { ch, start: s, end: end.max(s + 1), sound: Sound::Note(n), volume: vel, gain: template.gain,
+                    tie: false, slur_out: false, inst: 0, fx: Default::default(), seq, ..template });
+                seq += 1;
+            }
+        }
+    }
+    events.extend(add);
+}
