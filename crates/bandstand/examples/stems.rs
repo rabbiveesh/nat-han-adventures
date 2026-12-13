@@ -7,12 +7,14 @@
 //!     [--low unison|octave|pedal|pads|hits|tacet|alone]
 //!     [--upper soli|tutti|pads|punches|riff|answers|tacet] [--melody lead|trumpet|alto|tenor]
 //!     [--chorus shout|soli|...] [--passes N]
-//!     [--freedom 0..1] [--lead-program N]
+//!     [--freedom 0..1] [--lead-program N] [--one-pianist]
 //! ```
 //!
 //! `--lead-program` sets the lead channel's GM program (0 acoustic grand, 4 electric piano, ...)
 //! instead of rolling it from the seed: with `--melody lead`, the lead part is then a piano playing
-//! the tune and the solos over the piano part's comping.
+//! the tune and the solos over the piano part's comping. `--one-pianist` then makes the two one
+//! pianist's hands ([`bandstand::live::stems::one_pianist`]: block chords under the tune, left-hand
+//! shells under the lines).
 //!
 //! GeneralUser GS (S. Christian Collins; free for any music, commercial included) sounds
 //! far less like a keyboard than FluidR3 here: https://github.com/mrbumpy409/GeneralUser-GS.
@@ -52,9 +54,10 @@ fn main() {
     let chorus = flag(&mut args, "--chorus").map(|s| Chorus::parse(&s).unwrap_or_else(|| panic!("no chorus `{s}`")));
     let passes: u64 = flag(&mut args, "--passes").map_or(2, |s| s.parse().expect("passes"));
     let freedom_arg: Option<f32> = flag(&mut args, "--freedom").map(|s| s.parse().expect("freedom"));
+    let one_pianist = args.iter().position(|a| a == "--one-pianist").map(|i| args.remove(i)).is_some();
     let lead_program: Option<u8> = flag(&mut args, "--lead-program").map(|s| s.parse().expect("lead program (0..127)"));
     if args.len() < 2 {
-        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f] [--lead-program N]");
+        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f] [--lead-program N] [--one-pianist]");
         std::process::exit(2);
     }
     let font = FontVoicing::load(&std::fs::read(&args[0]).expect("read the soundfont")).expect("parse the soundfont");
@@ -130,6 +133,9 @@ fn main() {
     }
     // Only the bars played; let the last notes ring a second.
     events.retain(|ev| ev.start < t);
+    if one_pianist {
+        stems::one_pianist(&mut events, 60.0 / e.shape().bpm as f64 * RATE as f64, seed);
+    }
     let len = events.iter().map(|ev| ev.end).max().unwrap_or(t).min(t) + RATE as u64;
     let parts = stems::render(&voicing, RATE, &events, len).expect("render");
     let name = format!("{song_stem}-{seed}");
@@ -141,7 +147,7 @@ fn main() {
     let peak = mix.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     std::fs::write(out.join(format!("{name}-mix.wav")), stems::wav_f32(&mix, RATE)).expect("write mix");
     let json = format!(
-        "{{\"song\":\"{song_stem}\",\"seed\":{seed},\"bpm\":{},\"sample_rate\":{RATE},\"samples\":{len},\"freedom\":{freedom},\"lead_program\":{lead},\"horns\":\"{}\",\"forced_low\":\"{}\",\"forced_chorus\":\"{}\",\"peak\":{peak},\"parts\":[{}],\"bars\":[\n{}\n]}}\n",
+        "{{\"song\":\"{song_stem}\",\"seed\":{seed},\"bpm\":{},\"sample_rate\":{RATE},\"samples\":{len},\"freedom\":{freedom},\"lead_program\":{lead},\"one_pianist\":{one_pianist},\"horns\":\"{}\",\"forced_low\":\"{}\",\"forced_chorus\":\"{}\",\"peak\":{peak},\"parts\":[{}],\"bars\":[\n{}\n]}}\n",
         e.shape().bpm,
         horns.slugs(),
         low.map_or("", LowRole::slug),

@@ -134,3 +134,124 @@ pub fn wav_f32(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     }
     b
 }
+
+/// Turn a take's lead (channel 0) and piano (channel 1) into one pianist's two hands, for piano
+/// lead-vs-comp training data: bandstand's lead and comper are two players, so its comp never
+/// carries the tune and never gets out of the soloist's way, and a real trio pianist does both.
+///
+/// The lead's line is cut into phrases (at rests of over 3/4 of a beat); each phrase, by the dice
+/// (`seed`), takes one texture:
+/// - **block chords** (45%): every lead note of a quarter beat or more gets the chord under it,
+///   three chord tones in close position within the octave below the tune (and, half the time,
+///   the tune doubled an octave down: locked hands). The tune stays the lead; everything under it
+///   is the comp. The comper's own chords in the phrase are dropped (both hands are busy).
+/// - **shells** (40%): the comper's rhythm, but each chord revoiced as a left-hand shell (root and
+///   seventh, or root and third) between G2 and G3, under the phrase's lowest note.
+/// - **two hands as they were** (15%).
+///
+/// Chords come from the comper's latest chord (within two bars); between phrases the comper
+/// plays as it did (the fills). `beat` is a beat in samples.
+pub fn one_pianist(events: &mut Vec<NoteEvent>, beat: f64, seed: u64) {
+    let mut rng = seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1;
+    let mut roll = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        (rng >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut lead: Vec<NoteEvent> = events.iter().filter(|e| e.ch == 0 && matches!(e.sound, Sound::Note(_))).copied().collect();
+    lead.sort_by_key(|e| e.start);
+    let mut comp: Vec<NoteEvent> = events.iter().filter(|e| e.ch == 1 && matches!(e.sound, Sound::Arp(_))).copied().collect();
+    comp.sort_by_key(|e| e.start);
+    if lead.is_empty() || comp.is_empty() {
+        return;
+    }
+    let mut seq = events.iter().map(|e| e.seq).max().unwrap_or(0) + 1;
+    // The comper's chord sounding (or last struck, within two bars) at `t`.
+    let chord_at = |t: u64| -> Option<&NoteEvent> {
+        let i = comp.partition_point(|c| c.start <= t);
+        let c = comp.get(i.checked_sub(1)?)?;
+        (t - c.start <= (8.0 * beat) as u64).then_some(c)
+    };
+    // Phrases: [first, last] lead indices.
+    let mut phrases = Vec::new();
+    let mut first = 0;
+    for i in 1..=lead.len() {
+        if i == lead.len() || lead[i].start as f64 > lead[i - 1].end as f64 + 0.75 * beat {
+            phrases.push((first, i - 1));
+            first = i;
+        }
+    }
+    let mut drop = vec![false; comp.len()];
+    let mut add = Vec::new();
+    let mut shell = vec![None::<Vec<u8>>; comp.len()];
+    for (a, b) in phrases {
+        let (t0, t1) = (lead[a].start, lead[b].end);
+        let low = lead[a..=b].iter().filter_map(|e| e.sound.notes().first().copied()).min().unwrap_or(60);
+        let x = roll();
+        if x < 0.45 {
+            for (i, c) in comp.iter().enumerate() {
+                if c.start >= t0 && c.start < t1 {
+                    drop[i] = true;
+                }
+            }
+            let double = roll() < 0.5;
+            for e in &lead[a..=b] {
+                let Sound::Note(mel) = e.sound else { continue };
+                if ((e.end - e.start) as f64) < 0.25 * beat || mel < 52 {
+                    continue;
+                }
+                let Some(c) = chord_at(e.start) else { continue };
+                let mut pcs: Vec<u8> = c.sound.notes().iter().map(|n| n % 12).filter(|&p| p != mel % 12).collect();
+                pcs.sort_unstable();
+                pcs.dedup();
+                // Close position under the tune: each chord tone in the octave below it, top down.
+                let mut notes: Vec<u8> = pcs.iter().map(|&p| mel - 1 - (mel - 1 + 12 - p) % 12).collect();
+                notes.sort_unstable_by(|x, y| y.cmp(x));
+                notes.truncate(3);
+                if double && mel >= 12 {
+                    notes.push(mel - 12);
+                }
+                if notes.is_empty() {
+                    continue;
+                }
+                notes.sort_unstable();
+                add.push(NoteEvent { ch: 1, start: e.start, end: e.end, sound: Sound::Arp(crate::mml::Arp::new(&notes)),
+                    volume: e.volume.saturating_sub(1), gain: e.gain * 0.85, seq, ..*c });
+                seq += 1;
+            }
+        } else if x < 0.85 {
+            for (i, c) in comp.iter().enumerate() {
+                if c.start < t0 || c.start >= t1 {
+                    continue;
+                }
+                let ns = c.sound.notes();
+                let Some(&root) = ns.iter().min() else { continue };
+                let r = root % 12;
+                let pcs: Vec<u8> = ns.iter().map(|n| (n + 12 - r) % 12).collect();
+                let second = [10u8, 11, 3, 4].into_iter().find(|iv| pcs.contains(iv)).unwrap_or(7);
+                let mut lo = 43 + (r + 12 - 43 % 12) % 12; // the root between G2 and F#3
+                while lo + second + 2 > low && lo >= 36 {
+                    lo -= 12;
+                }
+                shell[i] = Some(vec![lo, lo + second]);
+            }
+        }
+    }
+    events.retain(|e| {
+        if e.ch == 1 && matches!(e.sound, Sound::Arp(_)) {
+            // Match the comper's events by (start, seq).
+            let i = comp.iter().position(|c| c.start == e.start && c.seq == e.seq).unwrap();
+            !drop[i]
+        } else {
+            true
+        }
+    });
+    for e in events.iter_mut().filter(|e| e.ch == 1 && matches!(e.sound, Sound::Arp(_))) {
+        let i = comp.iter().position(|c| c.start == e.start && c.seq == e.seq).unwrap();
+        if let Some(s) = &shell[i] {
+            e.sound = Sound::Arp(crate::mml::Arp::new(s));
+        }
+    }
+    events.extend(add);
+}
