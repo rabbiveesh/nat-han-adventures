@@ -265,6 +265,41 @@ pub struct GuitarBar {
     pub feel: super::feel::Feel,
 }
 
+/// A rhythm guitarist's idiom, for [`guitar_comp`]: the feel's own strum, or one of the
+/// well-worn patterns (each played on the chords as they come).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RhythmStyle {
+    Strum,
+    Arpeggio,
+    Pedal,
+    DoubleStops,
+    Disco,
+    Skank,
+    Boogie,
+    Punk,
+    Metal,
+    Travis,
+    Country,
+    Montuno,
+    Highlife,
+    Pedal80s,
+}
+
+impl RhythmStyle {
+    /// The styles that sit on a band playing `feel` (its drums and bass keep the feel's groove).
+    pub fn for_feel(feel: super::feel::Feel) -> &'static [RhythmStyle] {
+        use super::feel::Feel;
+        use RhythmStyle::*;
+        match feel {
+            Feel::Swing => &[Strum, Strum, Boogie, Travis, Country, Arpeggio, DoubleStops],
+            Feel::Bossa => &[Strum, Strum, Arpeggio, Travis, Montuno, DoubleStops],
+            Feel::Samba => &[Strum, Montuno, Highlife, Arpeggio, Skank],
+            Feel::Rock => &[Strum, Punk, Metal, Pedal80s, Pedal, Arpeggio, Skank, Travis, Country, Boogie],
+            Feel::Funk => &[Strum, Disco, DoubleStops, Highlife, Skank, Pedal],
+        }
+    }
+}
+
 /// Replace the rhythm guitar (channel `ch`) with a guitarist comping in each bar's feel, for
 /// guitar lead-vs-rhythm training data (the band's own guitar plays only Freddie Green, and only
 /// in swing):
@@ -274,9 +309,11 @@ pub struct GuitarBar {
 /// - rock: eighth-note power chords (root, fifth, octave), palm-muted, opened up on 1 and 3;
 /// - funk: sixteenth-note chanks of three-note chords on the top strings, with muted ghosts.
 ///
-/// Those are the strummed texture; four-bar blocks (by the dice) take a picked part instead: an
-/// arpeggio up and down the chord, a pedal-tone riff (low root chugs with chord tones climbing
-/// between), or high triads and double-stops on the offbeats with sus/add9 fills.
+/// That is [`RhythmStyle::Strum`]. A take also picks, by the dice, from the idioms the bar's feel
+/// allows ([`RhythmStyle::for_feel`]): pop arpeggios with sus chords, neoclassical pedal riffs,
+/// Motown double-stops, disco scratches, reggae/ska skanks, the Jimmy Reed boogie, punk
+/// downstrokes, metal chugs and gallops, Travis picking, country boom-chick, salsa montuno,
+/// highlife lines, 80s power-chord pedals. Each take plays two styles, four bars at a time.
 ///
 /// Chords are the piano's latest (two bars back at most), rooted on the bass's note; every chord
 /// is strummed string by string (a few milliseconds apart; down strums low to high, up strums high
@@ -357,89 +394,212 @@ pub fn guitar_comp(events: &mut Vec<NoteEvent>, bars: &[GuitarBar], ch: u8, samp
         }
     };
     let mut add = Vec::new();
-    // Textures per four-bar block: strummed (the feel's pattern below), or a picked part: an
-    // arpeggio, a pedal-tone riff (chugs and ostinatos), or high triads and double-stops with
-    // fills. A real rhythm part is full of single notes and high voicings, and a lead head that
-    // never heard one calls them lead.
-    let textures: Vec<u8> = (0..bars.len() / 4 + 1)
-        .map(|_| {
-            let x = roll();
-            if x < 0.4 { 0 } else if x < 0.65 { 1 } else if x < 0.85 { 2 } else { 3 }
-        })
-        .collect();
+    // The guitarist's styles: the feel's own strum (below), or one of the well-worn rhythm-guitar
+    // idioms the band's feel allows ([`RhythmStyle`]). A take picks two; each four-bar block plays
+    // the first (70%) or the second. A rhythm part made only of strummed chords taught a
+    // lead-vs-rhythm separator that anything single-note or high up the neck is the lead.
+    let pick_style = |feel: Feel, x: f64| -> RhythmStyle {
+        let opts = RhythmStyle::for_feel(feel);
+        opts[((x * opts.len() as f64) as usize).min(opts.len() - 1)]
+    };
+    let (xa, xb) = (roll(), roll());
+    let blocks: Vec<f64> = (0..bars.len() / 4 + 1).map(|_| roll()).collect();
     let sixteenths = roll() < 0.5;
     for (bi, b) in bars.iter().enumerate() {
         let spb = rate_hint(b);
-        let tex = textures[bi / 4];
-        if tex != 0 {
-            let step_beats = if sixteenths && matches!(b.feel, Feel::Rock | Feel::Funk | Feel::Samba) { 0.25 } else { 0.5 };
-            let n_steps = (b.beats / step_beats) as usize;
+        let style = if blocks[bi / 4] < 0.7 { pick_style(b.feel, xa) } else { pick_style(b.feel, xb) };
+        if style != RhythmStyle::Strum {
+            let swing = b.feel == Feel::Swing;
+            // An eighth's offbeat: swung two-to-one in swing.
+            let off = |beat: f64| beat + if swing { 2.0 / 3.0 } else { 0.5 };
             let mut k = 0usize;
-            while k < n_steps {
-                let p = k as f64 * step_beats;
-                let t = b.start + (p * spb) as u64;
-                let Some(c) = latest(&comp, t + (0.1 * spb) as u64, (8.0 * spb) as u64) else { k += 1; continue };
+            let mut parts: Vec<(f64, f64, Vec<u8>, f32, bool)> = Vec::new(); // (beat, beats, notes, vol, muted)
+            for q in 0..b.beats as usize {
+                let beat = q as f64;
+                let t = b.start + (beat * spb) as u64;
+                let Some(c) = latest(&comp, t + (0.1 * spb) as u64, (8.0 * spb) as u64) else { continue };
                 let pcs: Vec<u8> = c.sound.notes().iter().map(|n| n % 12).collect();
                 let root = latest(&bass, t + (0.1 * spb) as u64, (2.0 * spb) as u64)
                     .and_then(|e| e.sound.notes().first().copied())
                     .or_else(|| c.sound.notes().iter().min().copied())
                     .unwrap_or(48)
                     % 12;
-                let iv = |x: u8| pcs.iter().any(|&q| (q + 12 - root) % 12 == x);
+                let iv = |x: u8| pcs.iter().any(|&p| (p + 12 - root) % 12 == x);
                 let third = if iv(4) { 4 } else { 3 };
                 let seventh = if iv(11) { 11 } else { 10 };
-                let (notes, len, vol, mute): (Vec<u8>, f64, f32, bool) = match tex {
-                    // Arpeggio: up and back down through the full voicing, letting notes ring.
-                    1 => {
-                        let v = voicing(&pcs, root, 3);
-                        let cyc = 2 * v.len().max(2) - 2;
-                        let i = k % cyc;
-                        let n = if i < v.len() { v[i] } else { v[cyc - i] };
-                        (vec![n], 1.5, 0.8, false)
-                    }
-                    // Pedal-tone riff: the low root on every other step (palm-muted chugs), chord
-                    // tones climbing above it in between (the neoclassical ostinato).
-                    2 => {
-                        let r = place(root, 40);
-                        if k % 2 == 0 {
-                            (vec![r], step_beats * 0.9, 0.85, true)
-                        } else {
-                            let up = [7u8, 12, third + 12, seventh, 7, third, 12, 5];
-                            (vec![r + up[(k / 2) % up.len()]], step_beats * 0.9, 0.9, false)
-                        }
-                    }
-                    // High register: a double-stop or triad on the top strings on the offbeats,
-                    // a sus/add9 fill in the bar's last beat.
-                    _ => {
-                        let last_beat = p >= b.beats - 1.0;
-                        let on = (p * 2.0).round() as u32 % 2 == 1 || last_beat;
-                        if !on {
-                            k += 1;
-                            continue;
-                        }
-                        let tri = if last_beat && roll() < 0.6 {
-                            vec![place(root, 64) + if roll() < 0.5 { 2 } else { 5 }, place(root, 64) + 7]
-                        } else {
-                            let mut v: Vec<u8> = [0u8, third, 7].iter().map(|&x| place((root + x) % 12, 62)).collect();
-                            v.sort_unstable();
-                            if roll() < 0.5 {
-                                v.remove(0);
-                            }
-                            v
-                        };
-                        (tri, step_beats * 1.5, 0.85, false)
-                    }
+                let r = place(root, 40);
+                let power = vec![r, r + 7, r + 12];
+                let top3 = |lo: u8| {
+                    let mut v: Vec<u8> = [0u8, third, 7].iter().map(|&x| place((root + x) % 12, lo)).collect();
+                    v.sort_unstable();
+                    v
                 };
+                let full = voicing(&pcs, root, 3);
+                let bar_q = (bi % 2) * b.beats as usize + q; // beat within a two-bar figure
+                match style {
+                    RhythmStyle::Strum => {}
+                    // Pop/indie: an arpeggio up and back down the chord, ringing; a sus2/sus4 on
+                    // the bar's last beat now and then.
+                    RhythmStyle::Arpeggio => {
+                        let mut v = full.clone();
+                        if q + 1 == b.beats as usize && bi % 2 == 1 {
+                            v = vec![r + 7, r + 12, r + 12 + if bi % 4 == 1 { 2 } else { 5 }];
+                        }
+                        let cyc = (2 * v.len()).saturating_sub(2).max(1);
+                        let per = if sixteenths { 4 } else { 2 };
+                        for s in 0..per {
+                            let i = (k + s) % cyc;
+                            let n = if i < v.len() { v[i] } else { v[cyc - i] };
+                            parts.push((beat + s as f64 / per as f64, 1.5, vec![n], 0.8, false));
+                        }
+                        k += per;
+                    }
+                    // Neoclassical/metal pedal: the low root on every other note, chord tones
+                    // climbing above it in between.
+                    RhythmStyle::Pedal => {
+                        let up = [7u8, 12, third + 12, seventh, 7, third, 12, 5];
+                        for s in 0..4 {
+                            let p = beat + s as f64 * 0.25;
+                            if s % 2 == 0 {
+                                parts.push((p, 0.22, vec![r], 0.85, true));
+                            } else {
+                                parts.push((p, 0.22, vec![r + up[(k / 2) % up.len()]], 0.9, false));
+                            }
+                            k += 1;
+                        }
+                    }
+                    // Motown/R&B (Curtis Mayfield, Hendrix): double-stops in sixths and thirds on
+                    // the top strings, a grace slide into the beat, answering the vocal.
+                    RhythmStyle::DoubleStops => {
+                        if q % 2 == 1 || q + 1 == b.beats as usize {
+                            let hi = place((root + third) % 12, 64);
+                            let pair = if bar_q % 4 == 3 { vec![hi - 3, hi + 2] } else { vec![hi, hi + 5] };
+                            parts.push((beat - 0.12, 0.1, pair.iter().map(|n| n - 1).collect(), 0.6, false)); // the slide in
+                            parts.push((beat, 0.8, pair, 0.9, false));
+                        }
+                    }
+                    // Disco (Nile Rodgers): muted sixteenth scratches all through, the chord on the
+                    // top strings on the offbeat eighths.
+                    RhythmStyle::Disco => {
+                        for s in 0..4 {
+                            let p = beat + s as f64 * 0.25;
+                            if s == 2 || (s == 3 && bar_q % 2 == 1) {
+                                parts.push((p, 0.2, top3(60), 1.0, false));
+                            } else {
+                                parts.push((p, 0.05, top3(60), 0.35, true));
+                            }
+                        }
+                    }
+                    // Reggae/ska skank: a short high chord on every offbeat (ska), or on 2 and 4
+                    // doubled (reggae).
+                    RhythmStyle::Skank => {
+                        if sixteenths {
+                            if q % 2 == 1 {
+                                parts.push((beat, 0.15, top3(62), 1.0, false));
+                                parts.push((beat + 0.25, 0.1, top3(62), 0.6, false));
+                            }
+                        } else {
+                            parts.push((off(beat), 0.2, top3(62), 1.0, false));
+                        }
+                    }
+                    // The blues shuffle boogie (Jimmy Reed): root+5 on the beat, root+6 on the
+                    // swung offbeat, a flat seven on the second bar's back half.
+                    RhythmStyle::Boogie => {
+                        let up = if bar_q >= b.beats as usize + 2 && q % 2 == 1 { 10 } else { 9 };
+                        parts.push((beat, 0.6, vec![r, r + 7], 0.95, true));
+                        parts.push((off(beat), 0.3, vec![r, r + up], 0.8, true));
+                    }
+                    // Punk: every eighth a downstroke power chord.
+                    RhythmStyle::Punk => {
+                        parts.push((beat, 0.45, power.clone(), 1.0, false));
+                        parts.push((beat + 0.5, 0.45, power.clone(), 0.9, false));
+                    }
+                    // Metal: palm-muted chugs on the low root, gallops (an eighth and two
+                    // sixteenths), an open power chord on the one.
+                    RhythmStyle::Metal => {
+                        if q == 0 {
+                            parts.push((beat, 0.9, power.clone(), 1.0, false));
+                        } else if sixteenths {
+                            for s in [0.0, 0.5, 0.75] {
+                                parts.push((beat + s, 0.2, vec![r, r + 7], 0.85, true));
+                            }
+                        } else {
+                            for s in [0.0, 0.25, 0.5, 0.75] {
+                                parts.push((beat + s, 0.2, vec![r], 0.85, true));
+                            }
+                        }
+                    }
+                    // Folk Travis picking: the thumb alternates root and fifth on the beats, the
+                    // fingers pinch chord tones on top on the offbeats.
+                    RhythmStyle::Travis => {
+                        let thumb = if q % 2 == 0 { r } else { r + 7 };
+                        parts.push((beat, 0.9, vec![thumb], 0.85, false));
+                        let tops: Vec<u8> = full.iter().copied().filter(|&n| n >= 55).collect();
+                        if !tops.is_empty() {
+                            parts.push((off(beat), 0.9, vec![tops[(bar_q) % tops.len()]], 0.75, false));
+                        }
+                    }
+                    // Country boom-chick: the bass note (root, then fifth) on 1 and 3, a short
+                    // chord on 2 and 4; a hybrid-picked double-stop on the last offbeat.
+                    RhythmStyle::Country => {
+                        if q % 2 == 0 {
+                            parts.push((beat, 0.8, vec![if bar_q % 4 == 0 { r } else { r + 7 }], 0.95, false));
+                        } else {
+                            parts.push((beat, 0.35, top3(55), 0.85, true));
+                        }
+                        if q + 1 == b.beats as usize {
+                            let hi = place((root + third) % 12, 60);
+                            parts.push((off(beat), 0.3, vec![hi, hi + 5], 0.8, false));
+                        }
+                    }
+                    // Salsa montuno: a two-bar syncopated line of octaves through the chord tones.
+                    RhythmStyle::Montuno => {
+                        let fig: [(f64, u8); 4] = if bi % 2 == 0 { [(0.0, 0), (1.5, third), (2.5, 7), (3.5, third)] } else { [(0.5, 7), (1.5, 12), (2.0, 7), (3.0, third)] };
+                        for &(p, x) in &fig {
+                            if (p - beat).abs() < 1.0 && p >= beat {
+                                let n = place((root + x % 12) % 12, 55);
+                                parts.push((p, 0.4, vec![n, n + 12], 0.85, false));
+                            }
+                        }
+                    }
+                    // Highlife/afrobeat: a cyclic single-note line high up (third, fifth, sixth,
+                    // fifth), offset against the beat so it interlocks with the band.
+                    RhythmStyle::Highlife => {
+                        let cyc = [third, 7, 9, 7, 12, 7, third, 2];
+                        for s in [0.25, 0.75] {
+                            let x = cyc[k % cyc.len()];
+                            parts.push((beat + s, 0.22, vec![place((root + x % 12) % 12, 62)], 0.8, false));
+                            k += 1;
+                        }
+                    }
+                    // 80s rock: eighth-note pedal on the low root, the power chord struck on the one
+                    // and the and of two.
+                    RhythmStyle::Pedal80s => {
+                        for s in [0.0, 0.5] {
+                            let p = beat + s;
+                            if (q == 0 && s == 0.0) || (q == 1 && s == 0.5) {
+                                parts.push((p, 0.45, power.clone(), 1.0, false));
+                            } else {
+                                parts.push((p, 0.4, vec![r], 0.8, true));
+                            }
+                        }
+                    }
+                }
+            }
+            for (p, len, notes, vol, mute) in parts {
+                if p < 0.0 || p >= b.beats {
+                    continue;
+                }
+                let t = b.start + (p * spb) as u64;
                 let end = t + ((len * spb) as u64).max(1);
                 let step = strum_ms / 1000.0 * sample_rate as f64;
                 for (j, &nn) in notes.iter().enumerate() {
                     let s = t + (j as f64 * step) as u64;
                     let vel = (template.volume as f32 * vol * if mute { 0.8 } else { 1.0 }).round().clamp(1.0, 15.0) as u8;
-                    add.push(NoteEvent { ch, start: s, end: end.max(s + 1), sound: Sound::Note(nn.min(88)), volume: vel, gain: template.gain,
+                    add.push(NoteEvent { ch, start: s, end: end.max(s + 1), sound: Sound::Note(nn.clamp(40, 88)), volume: vel, gain: template.gain,
                         tie: false, slur_out: false, inst: 0, fx: Default::default(), seq, ..template });
                     seq += 1;
                 }
-                k += 1;
             }
             continue;
         }
