@@ -274,6 +274,10 @@ pub struct GuitarBar {
 /// - rock: eighth-note power chords (root, fifth, octave), palm-muted, opened up on 1 and 3;
 /// - funk: sixteenth-note chanks of three-note chords on the top strings, with muted ghosts.
 ///
+/// Those are the strummed texture; four-bar blocks (by the dice) take a picked part instead: an
+/// arpeggio up and down the chord, a pedal-tone riff (low root chugs with chord tones climbing
+/// between), or high triads and double-stops on the offbeats with sus/add9 fills.
+///
 /// Chords are the piano's latest (two bars back at most), rooted on the bass's note; every chord
 /// is strummed string by string (a few milliseconds apart; down strums low to high, up strums high
 /// to low), each string its own note. `seed` rolls the strum speed and the ghosts.
@@ -353,8 +357,92 @@ pub fn guitar_comp(events: &mut Vec<NoteEvent>, bars: &[GuitarBar], ch: u8, samp
         }
     };
     let mut add = Vec::new();
+    // Textures per four-bar block: strummed (the feel's pattern below), or a picked part: an
+    // arpeggio, a pedal-tone riff (chugs and ostinatos), or high triads and double-stops with
+    // fills. A real rhythm part is full of single notes and high voicings, and a lead head that
+    // never heard one calls them lead.
+    let textures: Vec<u8> = (0..bars.len() / 4 + 1)
+        .map(|_| {
+            let x = roll();
+            if x < 0.4 { 0 } else if x < 0.65 { 1 } else if x < 0.85 { 2 } else { 3 }
+        })
+        .collect();
+    let sixteenths = roll() < 0.5;
     for (bi, b) in bars.iter().enumerate() {
         let spb = rate_hint(b);
+        let tex = textures[bi / 4];
+        if tex != 0 {
+            let step_beats = if sixteenths && matches!(b.feel, Feel::Rock | Feel::Funk | Feel::Samba) { 0.25 } else { 0.5 };
+            let n_steps = (b.beats / step_beats) as usize;
+            let mut k = 0usize;
+            while k < n_steps {
+                let p = k as f64 * step_beats;
+                let t = b.start + (p * spb) as u64;
+                let Some(c) = latest(&comp, t + (0.1 * spb) as u64, (8.0 * spb) as u64) else { k += 1; continue };
+                let pcs: Vec<u8> = c.sound.notes().iter().map(|n| n % 12).collect();
+                let root = latest(&bass, t + (0.1 * spb) as u64, (2.0 * spb) as u64)
+                    .and_then(|e| e.sound.notes().first().copied())
+                    .or_else(|| c.sound.notes().iter().min().copied())
+                    .unwrap_or(48)
+                    % 12;
+                let iv = |x: u8| pcs.iter().any(|&q| (q + 12 - root) % 12 == x);
+                let third = if iv(4) { 4 } else { 3 };
+                let seventh = if iv(11) { 11 } else { 10 };
+                let (notes, len, vol, mute): (Vec<u8>, f64, f32, bool) = match tex {
+                    // Arpeggio: up and back down through the full voicing, letting notes ring.
+                    1 => {
+                        let v = voicing(&pcs, root, 3);
+                        let cyc = 2 * v.len().max(2) - 2;
+                        let i = k % cyc;
+                        let n = if i < v.len() { v[i] } else { v[cyc - i] };
+                        (vec![n], 1.5, 0.8, false)
+                    }
+                    // Pedal-tone riff: the low root on every other step (palm-muted chugs), chord
+                    // tones climbing above it in between (the neoclassical ostinato).
+                    2 => {
+                        let r = place(root, 40);
+                        if k % 2 == 0 {
+                            (vec![r], step_beats * 0.9, 0.85, true)
+                        } else {
+                            let up = [7u8, 12, third + 12, seventh, 7, third, 12, 5];
+                            (vec![r + up[(k / 2) % up.len()]], step_beats * 0.9, 0.9, false)
+                        }
+                    }
+                    // High register: a double-stop or triad on the top strings on the offbeats,
+                    // a sus/add9 fill in the bar's last beat.
+                    _ => {
+                        let last_beat = p >= b.beats - 1.0;
+                        let on = (p * 2.0).round() as u32 % 2 == 1 || last_beat;
+                        if !on {
+                            k += 1;
+                            continue;
+                        }
+                        let tri = if last_beat && roll() < 0.6 {
+                            vec![place(root, 64) + if roll() < 0.5 { 2 } else { 5 }, place(root, 64) + 7]
+                        } else {
+                            let mut v: Vec<u8> = [0u8, third, 7].iter().map(|&x| place((root + x) % 12, 62)).collect();
+                            v.sort_unstable();
+                            if roll() < 0.5 {
+                                v.remove(0);
+                            }
+                            v
+                        };
+                        (tri, step_beats * 1.5, 0.85, false)
+                    }
+                };
+                let end = t + ((len * spb) as u64).max(1);
+                let step = strum_ms / 1000.0 * sample_rate as f64;
+                for (j, &nn) in notes.iter().enumerate() {
+                    let s = t + (j as f64 * step) as u64;
+                    let vel = (template.volume as f32 * vol * if mute { 0.8 } else { 1.0 }).round().clamp(1.0, 15.0) as u8;
+                    add.push(NoteEvent { ch, start: s, end: end.max(s + 1), sound: Sound::Note(nn.min(88)), volume: vel, gain: template.gain,
+                        tie: false, slur_out: false, inst: 0, fx: Default::default(), seq, ..template });
+                    seq += 1;
+                }
+                k += 1;
+            }
+            continue;
+        }
         // (beat, length in beats, kind 0 shell/1 power/2 top/3 full, up-strum, volume scale, palm mute)
         let mut hits: Vec<(f64, f64, u8, bool, f32, bool)> = Vec::new();
         match b.feel {
