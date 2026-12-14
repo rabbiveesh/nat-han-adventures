@@ -13,9 +13,9 @@
 //! `--lead-program` sets the lead channel's GM program (0 acoustic grand, 4 electric piano, ...)
 //! instead of rolling it from the seed: with `--melody lead`, the lead part is then a piano playing
 //! the tune and the solos over the piano part's comping. `--one-pianist` then makes the two one
-//! pianist's hands ([`bandstand::live::stems::one_pianist`]: block chords under the tune, left-hand
+//! pianist's hands ([`bandstand::live::roles::one_pianist`]: block chords under the tune, left-hand
 //! shells under the lines). `--guitar-comp` puts a rhythm guitarist on the guitar channel, comping in
-//! each bar's feel ([`bandstand::live::stems::guitar_comp`]), on GM `--rhythm-program` (26 jazz by
+//! each bar's feel ([`bandstand::live::roles::guitar_comp`]), on GM `--rhythm-program` (26 jazz by
 //! default); `--feel` forces the band's feel.
 //!
 //! GeneralUser GS (S. Christian Collins; free for any music, commercial included) sounds
@@ -35,7 +35,7 @@ use bandstand::Frame;
 use bandstand::live::chorus::{Call, Chorus};
 use bandstand::live::font::FontVoicing;
 use bandstand::live::horns::{Horn, Horns, LowRole, Melody, UpperRole};
-use bandstand::live::{Engine, EngineConfig, Input, library, stems};
+use bandstand::live::{Engine, EngineConfig, Input, library, roles, stems};
 
 const RATE: u32 = 44_100;
 
@@ -119,7 +119,7 @@ fn main() {
     let mut buf = [Frame::ZERO; 1024];
     let mut t = 0u64;
     let mut seen: BTreeMap<u64, String> = BTreeMap::new();
-    let mut gbars: BTreeMap<u64, stems::GuitarBar> = BTreeMap::new();
+    let mut gbars: BTreeMap<u64, roles::GuitarBar> = BTreeMap::new();
     let mut events = Vec::new();
     // (A one-shot, the jingle, plays once and ends: stop when it has.)
     while e.beat_clock().position.bar < bars && !e.finished() {
@@ -127,7 +127,7 @@ fn main() {
         t += buf.len() as u64;
         events.extend(e.take_tapped());
         for b in e.state().upcoming.iter().filter(|b| b.slot.index < bars) {
-            gbars.entry(b.slot.index).or_insert(stems::GuitarBar {
+            gbars.entry(b.slot.index).or_insert(roles::GuitarBar {
                 start: b.slot.start,
                 end: b.slot.end,
                 beats: e.shape().bar_beats,
@@ -152,11 +152,11 @@ fn main() {
     // Only the bars played; let the last notes ring a second.
     events.retain(|ev| ev.start < t);
     if guitar {
-        let gb: Vec<stems::GuitarBar> = gbars.values().copied().collect();
-        stems::guitar_comp(&mut events, &gb, bandstand::live::horns::Horn::Guitar.ch(), RATE, seed);
+        let gb: Vec<roles::GuitarBar> = gbars.values().copied().collect();
+        roles::guitar_comp(&mut events, &gb, bandstand::live::horns::Horn::Guitar.ch(), RATE, seed);
     }
     if one_pianist {
-        stems::one_pianist(&mut events, 60.0 / e.shape().bpm as f64 * RATE as f64, seed);
+        roles::one_pianist(&mut events, 60.0 / e.shape().bpm as f64 * RATE as f64, seed);
     }
     let len = events.iter().map(|ev| ev.end).max().unwrap_or(t).min(t) + RATE as u64;
     let parts = stems::render(&voicing, RATE, &events, len).expect("render");

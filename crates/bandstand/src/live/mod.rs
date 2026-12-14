@@ -108,6 +108,7 @@ pub mod pocket;
 pub mod soli;
 pub mod player_file;
 pub mod riffs;
+pub mod roles;
 pub mod soloist;
 #[cfg(feature = "soundfont")]
 pub mod stems;
