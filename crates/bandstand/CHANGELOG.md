@@ -7,6 +7,19 @@ GitHub Release's notes.
 
 ## Unreleased
 
+- **Training roles** (`live::roles`), for lead-vs-accompaniment stem separation: rewrites of
+  a tapped take's notes. `one_pianist` makes the lead and the piano one pianist's two hands
+  (phrase by phrase: block chords in close position under the tune, half of them locked hands;
+  left-hand shells under the line; or the two hands as they were). `guitar_comp` replaces the
+  big band's guitar with a rhythm guitarist comping in each bar's feel (swing shells, bossa,
+  samba partido-alto, rock power chords, funk chanks), strummed string by string, or in one of
+  the idioms the feel allows (`RhythmStyle::for_feel`): pop arpeggios with sus chords,
+  neoclassical pedal riffs, Motown double-stops, disco scratches, reggae/ska skanks, the
+  Jimmy Reed boogie, punk downstrokes, metal chugs and gallops, Travis picking, country
+  boom-chick, salsa montuno, highlife lines, 80s power-chord pedals.
+- `examples/stems.rs`: `--lead-program N` (the lead's GM program; still rolled when given, so
+  a seed rolls the same everything else), `--one-pianist`, `--guitar-comp`,
+  `--rhythm-program N`, `--feel <feel>`; the take's JSON records them.
 - A ninth minor turnaround, "i II7b9 V7" (`TURNS[30]`), from the last two bars of a
   Sevivon tag: each held note the third of the next dominant.
 - **Voicings.** The big band's sections voice their chords by a shape rolled each chorus
