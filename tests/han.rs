@@ -889,7 +889,7 @@ fn eagerness_scales_han() {
 fn han_per_mode_physics() {
     // Giant Steps: floatier than Nat.
     let gs = HanPhys::of(&Groove::of(Harmony::Coltrane));
-    assert!(gs.fall.gravity < Fall::of(&Groove::of(Harmony::Coltrane)).gravity);
+    assert!(gs.fall.gravity < fall_of(&Groove::of(Harmony::Coltrane)).gravity);
     // Fired up: Han speeds up too, and keeps up.
     let q = HanPhys::of(&Groove::of(Harmony::Quartal));
     assert!(q.speed > tuning::RUN_SPEED * FIRED_UP_SPEED);

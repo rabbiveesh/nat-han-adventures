@@ -1,9 +1,6 @@
-//! What a room exercises, and how hard.
+//! What a room exercises (Nat Han's skills), and how hard.
 
-/// Difficulty band of one skill: 1 (gentlest) ..= 10 (hardest).
-pub type Band = u8;
-pub const MIN_BAND: Band = 1;
-pub const MAX_BAND: Band = 10;
+pub use adapt_engine::skill::{Band, MAX_BAND, MIN_BAND, SkillSet, clamp_band};
 
 /// One thing a room can ask of the player. Each has its own band, spread and window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -62,7 +59,18 @@ impl Skill {
     }
 }
 
-/// Clamp any integer into `MIN_BAND..=MAX_BAND`.
-pub fn clamp_band(b: i32) -> Band {
-    b.clamp(MIN_BAND as i32, MAX_BAND as i32) as Band
+impl SkillSet for Skill {
+    fn all() -> &'static [Self] {
+        &Skill::ALL
+    }
+    fn index(self) -> usize {
+        self as usize
+    }
+    fn name(self) -> &'static str {
+        Skill::name(self)
+    }
+    /// Calibration probes are jumping rooms.
+    fn calibration() -> Self {
+        Skill::Precision
+    }
 }

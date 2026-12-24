@@ -25,6 +25,7 @@ use crate::art::{SpriteId, Sprites};
 use crate::events::{Jumped, Landed};
 use crate::level::{Level, PlatformKind, TILE, Tile, Topic};
 use crate::state::PlayState;
+use crate::game::{player_body};
 
 /// Ordering of the presentation systems in `PostUpdate` (all before transform propagation).
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -762,7 +763,7 @@ fn relax_squash(
         }
         // Han's drawn as big as his box (Side B's melting shrinks it, `game::sideb`).
         if let Some((_, b)) = han.iter().find(|(c, _)| c.contains(&e)) {
-            cs.size = b.half.y / Body::player().half.y;
+            cs.size = b.half.y / player_body().half.y;
         }
         cs.squash = cs.squash.lerp(Vec2::ONE, k);
         tf.scale = (cs.squash * cs.size).extend(1.0);

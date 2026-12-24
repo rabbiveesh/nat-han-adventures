@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use super::{CONTINUED_SECS, ENDING_TIMEOUT, Encore, EncorePhase, Gag, LAP_SECS, THRONE_OFFSET};
 use crate::events::{EncoreCue, FinalHit, HanSays};
 use crate::game::physics::{Body, Finished};
-use crate::game::{ActiveLevel, Groove, Han, HanAnim, HanPose, LevelRun, Nudge, Player, Pos, cell_floor};
+use crate::game::{ActiveLevel, Groove, Han, HanAnim, HanPose, LevelRun, Nudge, Player, Pos, cell_floor, player_body};
 use crate::level::{TILE, Tile};
 use crate::state::AppState;
 
@@ -81,7 +81,7 @@ pub fn start(commands: &mut Commands, active: &ActiveLevel, run: &LevelRun, han:
     while left > 0 && level.tile(left - 1, floor_row).is_solid() && clear(left - 1) {
         left -= 1;
     }
-    let half = Body::player().half.x;
+    let half = player_body().half.x;
     commands.insert_resource(Encore {
         gag: Gag::Plunge,
         seam: None,
@@ -246,7 +246,7 @@ pub(super) fn run(
     if !finished {
         commands.entity(nat).insert(Finished);
     }
-    let half = Body::player().half;
+    let half = player_body().half;
     let cup = seat + CUP + Vec2::new(0.0, half.y);
     match e.phase {
         EncorePhase::Yanked => {

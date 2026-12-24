@@ -18,6 +18,7 @@ use super::{
 use crate::adapt::Skill;
 use crate::events::{DeathCause, HanSays, PlayerDied, PlayerRespawned};
 use crate::level::{Level, PlatformKind, TILE, Tile};
+use crate::game::{player_body};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<RaftLife>().add_systems(
@@ -392,7 +393,7 @@ pub(super) fn respawn(
     let at = hidden.respawn_at(run.checkpoint, run.time).unwrap_or(at);
     pos.0 = at;
     prev.0 = at;
-    *body = Body::player();
+    *body = player_body();
     *ctl = PlayerControl::default();
     commands.entity(entity).remove::<Dead>();
     respawned.write(PlayerRespawned { pos: at });

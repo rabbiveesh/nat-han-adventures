@@ -47,6 +47,7 @@ use crate::level::buddy::HALF;
 use crate::level::validate::Map;
 use crate::level::{Level, TILE, Tile, Topic};
 use crate::state::{AppState, PlayState};
+use crate::game::{player_body};
 
 /// Side B's levels, in play order.
 /// How many Side B levels there are.
@@ -450,7 +451,7 @@ fn han_to(world: &mut World, at: Vec2) {
     if let Ok((mut pos, mut prev, mut body, mut brain)) = q.single_mut(world) {
         pos.0 = at;
         prev.0 = at;
-        *body = Body { on_ground: true, ..Body::player() };
+        *body = Body { on_ground: true, ..player_body() };
         *brain = HanBrain::default();
     }
 }
@@ -496,7 +497,7 @@ fn end_room(world: &mut World) {
     let Ok((e, mut pos, mut prev, mut body, vis)) = nat.single_mut(world) else { return };
     pos.0 = at;
     prev.0 = at;
-    *body = Body { on_ground: true, ..Body::player() };
+    *body = Body { on_ground: true, ..player_body() };
     if let Some(mut vis) = vis {
         *vis = Visibility::Inherited;
     }
@@ -1013,7 +1014,7 @@ pub fn charge_line(level: &Level, at: (i32, i32), dir: f32) -> &'static str {
 fn melt(time: Res<Time>, groove: Res<Groove>, mut han: Query<(&mut Pos, &mut Body), With<Han>>) {
     let Ok((mut pos, mut body)) = han.single_mut() else { return };
     let size = if groove.nudge() == Some(super::Nudge::Melting) { MELT_SIZE } else { 1.0 };
-    let full = Body::player().half;
+    let full = player_body().half;
     let want = full * size;
     let step = full.y * 4.0 * time.delta_secs();
     let new = Vec2::new(

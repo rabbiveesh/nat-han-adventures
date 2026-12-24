@@ -91,6 +91,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapt_engine"
+version = "0.1.0"
+dependencies = [
+ "rand 0.9.5",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3764,6 +3771,7 @@ dependencies = [
 name = "nat-han-adventures"
 version = "0.1.0"
 dependencies = [
+ "adapt_engine",
  "bandstand",
  "bevy",
  "bevy_brp_extras",
@@ -3776,6 +3784,7 @@ dependencies = [
  "png",
  "rand 0.9.5",
  "rtrb",
+ "tilebody",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -5453,6 +5462,13 @@ dependencies = [
  "quick-error",
  "weezl",
  "zune-jpeg",
+]
+
+[[package]]
+name = "tilebody"
+version = "0.1.0"
+dependencies = [
+ "bevy",
 ]
 
 [[package]]

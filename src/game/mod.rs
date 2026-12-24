@@ -52,7 +52,7 @@ pub use pickups::CHECKPOINT_QUIPS;
 pub use physics::{
     BOOST_SPEED, Body, Carrier, Contact, Dead, Fall, HanBoosted, HanHead, KICK_CARRY, PlayerControl, THROW_CARRY, THROW_SPEED, TileMood,
     WEAK_BOOST_SPEED, han_carrier,
-    move_towards, springs, step_body,
+    fall_of, move_towards, player_body, springs, step_body, tile_mood,
 };
 pub use visuals::{CharacterSprite, FrameAnim, GameCamera, Particle, VisualSet};
 

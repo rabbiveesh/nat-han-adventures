@@ -49,6 +49,12 @@ It's a (loving) prank on the dev's brother: keep it cartoonish and silly, never 
   at a skill the profile finds easy is a *slip*, and only slips set the band laughing
   (`EasySkills`). `AssistMode` picks story / free play / manual (tests). Never shown on screen.
 - `src/art/` `Sprites` resource + `SpriteId`: pixel art built at startup.
+- `crates/tilebody/` the body physics as its own crate (shared with Latka Adventures): `Tile` and the
+  gadget constants, the `Grid` trait (`Level` implements it), `Body`/`Fall`/`step_body`; the game's
+  feel (`player_body`, `fall_of`, `tile_mood`) stays in `src/game/physics.rs`.
+- `crates/adapt_engine/` the adaptive engine's pure logic as its own crate (shared with Latka),
+  generic over a `SkillSet`; `src/adapt/` names Nat Han's skills (`Skill`), aliases the engine's
+  types for them, and keeps `sim` (synthetic players).
 - `crates/bandstand/` the music engine as its own crate (workspace member, no Bevy, no audio
   backend, builds for wasm; `kira` feature: `live::playback`, `reflect` feature: Reflect derives;
   renders its own `Frame`; `soundfont` feature: `live::font`, channels played through a General

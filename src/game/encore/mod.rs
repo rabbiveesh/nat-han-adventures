@@ -31,6 +31,7 @@ use crate::events::{EncoreCue, FinalHit, HanSays, LevelCompleted};
 use crate::input::Action;
 use crate::level::{LEVEL_COUNT, Level, TILE};
 use crate::state::{AppState, PlayState};
+use crate::game::{player_body};
 
 pub mod side_b;
 
@@ -175,12 +176,12 @@ impl Encore {
 
     /// Where Nat lands upstairs (his middle): beside the hole.
     pub fn perch(&self) -> Option<Vec2> {
-        self.seam.map(|s| Vec2::new(s.hole + PERCH, s.top + Body::player().half.y))
+        self.seam.map(|s| Vec2::new(s.hole + PERCH, s.top + player_body().half.y))
     }
 
     /// Where Han ends up downstairs (his middle): under the hole, looking up.
     pub fn han_spot(&self) -> Option<Vec2> {
-        self.seam.map(|s| Vec2::new(s.hole - HAN_STANDS, self.throne.y + Body::player().half.y))
+        self.seam.map(|s| Vec2::new(s.hole - HAN_STANDS, self.throne.y + player_body().half.y))
     }
 
     /// How far the shutter has slid over the hole (0 open, 1 shut).
@@ -196,7 +197,7 @@ impl Encore {
     pub fn focus(&self) -> Option<Vec2> {
         let s = self.seam?;
         matches!(self.phase, EncorePhase::Upstairs | EncorePhase::Slam | EncorePhase::Continued)
-            .then(|| Vec2::new(s.hole, (self.throne.y + s.top + 2.0 * Body::player().half.y) / 2.0))
+            .then(|| Vec2::new(s.hole, (self.throne.y + s.top + 2.0 * player_body().half.y) / 2.0))
     }
 }
 
@@ -267,7 +268,7 @@ pub(super) fn start(
 ) {
     let level = &active.level;
     let (left, throne) = stage(level);
-    let half = Body::player().half.x;
+    let half = player_body().half.x;
     let seam = (gag == Gag::Grate).then(|| seam(level));
     commands.insert_resource(Encore {
         gag,
@@ -380,7 +381,7 @@ fn run_encore(
                 let vel = Vec2::new((to.x - from.x) / secs, vy);
                 // Han dives for him from wherever he is, and lands a hair short of the bowl.
                 let (han_from, side) = han.single().map_or((from, -1.0), |(p, _, _)| (p.0, if p.0.x < to.x { -1.0 } else { 1.0 }));
-                let han_y = e.throne.y + Body::player().half.y;
+                let han_y = e.throne.y + player_body().half.y;
                 e.knock = Some(Knock { from, vel, secs, han_from, han_to: Vec2::new(to.x + side * 20.0, han_y) });
                 e.phase = EncorePhase::Knocked;
                 e.t = 0.0;
@@ -397,7 +398,7 @@ fn run_encore(
             let y = k.from.y + k.vel.y * t - 0.5 * g * t * t;
             // Over to the hole's middle before his head reaches the ceiling, then over to where
             // he lands.
-            let half = Body::player().half.y;
+            let half = player_body().half.y;
             let up = (k.vel.y - (k.vel.y * k.vel.y - 2.0 * g * (seam.bottom - half - k.from.y)).max(0.0).sqrt()) / g;
             let smooth = |a: f32| a * a * (3.0 - 2.0 * a);
             let x = if t < up {

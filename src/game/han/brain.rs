@@ -17,9 +17,9 @@ use crate::audio::Harmony;
 use crate::events::HanSays;
 use crate::game::crushers::{BrickSmashed, CrusherBlock, Sprung, smash};
 use crate::game::{
-    ActiveLevel, Assists, Body, Carrier, Dead, Fall, Groove, Han, HanBoosted, HanHead, KICK_CARRY, MovingPlatform, Player,
+    ActiveLevel, Assists, Body, Carrier, Dead, Groove, Han, HanBoosted, HanHead, KICK_CARRY, MovingPlatform, Player,
     PlayerControl, Pos, PrevPos, SimClock, move_towards, platform_pos,
-};
+ fall_of, player_body,};
 use crate::level::buddy::{
     HALF, HanCtl, HanInput, HanPhys, Kin, TRAPEZE_OUT, TRAPEZE_SPEED, drive, head_holds, intercept, trapeze_at, trapeze_swing, waltz_step,
 };
@@ -862,7 +862,7 @@ pub(super) fn think(
         HanMode::Intercept => {
             if !nat_on_han {
                 let dir = (nat.pos.x - pos.0.x).signum();
-                input = intercept(&me, &nat, brain.ctl.toots_left, Fall::of(&groove).gravity, ahead_floor(pos.0.x, dir));
+                input = intercept(&me, &nat, brain.ctl.toots_left, fall_of(&groove).gravity, ahead_floor(pos.0.x, dir));
             }
         }
         HanMode::Follow => {
@@ -1295,7 +1295,7 @@ fn start_parachute(
     let at = parachute_spot(level, nat, brain.side);
     pos.0 = at;
     prev.0 = at;
-    *body = Body::player();
+    *body = player_body();
     body.vel.y = -PARACHUTE_FALL;
     brain.mode = HanMode::Parachute { pro };
     brain.ctl = HanCtl::default();

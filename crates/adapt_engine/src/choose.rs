@@ -3,15 +3,14 @@
 use rand::Rng;
 
 use super::assist::AssistLevers;
-use super::calibration::CALIBRATION_SKILL;
 use super::profile::PlayerProfile;
-use super::skill::{Band, MAX_BAND, MIN_BAND, Skill};
+use super::skill::{Band, MAX_BAND, MIN_BAND, SkillSet};
 
 /// What the free-play room generator should build next.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RoomRequest {
+pub struct RoomRequest<S> {
     /// The skill the room is about.
-    pub skill: Skill,
+    pub skill: S,
     /// How hard that skill should be, 1..=10.
     pub band: Band,
     /// Silent help to build in / apply while the room is played.
@@ -76,16 +75,16 @@ pub fn sample_band(dist: &[f32; 10], rng: &mut impl Rng) -> Band {
 /// Pick the skill for the next room among `unlocked`: rank by clean rate (no history =
 /// [`UNKNOWN_RATE`]), the top half are strengths, the rest growth areas; pick a strength with
 /// [`STRENGTH_SHARE`] (or [`FRUSTRATED_STRENGTH_SHARE`] while frustrated), then uniformly within
-/// the group. Nothing unlocked → [`Skill::Precision`].
-pub fn pick_skill(profile: &PlayerProfile, unlocked: &[Skill], rng: &mut impl Rng) -> Skill {
-    let mut ranked: Vec<(Skill, f32)> = Vec::new();
+/// the group. Nothing unlocked → [`SkillSet::calibration`].
+pub fn pick_skill<S: SkillSet>(profile: &PlayerProfile<S>, unlocked: &[S], rng: &mut impl Rng) -> S {
+    let mut ranked: Vec<(S, f32)> = Vec::new();
     for &s in unlocked {
         if !ranked.iter().any(|(r, _)| *r == s) {
             ranked.push((s, profile.skill(s).window.clean_rate().0.unwrap_or(UNKNOWN_RATE)));
         }
     }
     match ranked.len() {
-        0 => return Skill::Precision,
+        0 => return S::calibration(),
         1 => return ranked[0].0,
         _ => {}
     }
@@ -98,11 +97,11 @@ pub fn pick_skill(profile: &PlayerProfile, unlocked: &[Skill], rng: &mut impl Rn
 }
 
 /// The next room for free play. During calibration that's the next placement probe.
-pub fn next_room(profile: &PlayerProfile, unlocked: &[Skill], rng: &mut impl Rng) -> RoomRequest {
+pub fn next_room<S: SkillSet>(profile: &PlayerProfile<S>, unlocked: &[S], rng: &mut impl Rng) -> RoomRequest<S> {
     let assists = profile.levers();
     if profile.calibrating() {
-        let skill = if unlocked.is_empty() || unlocked.contains(&CALIBRATION_SKILL) {
-            CALIBRATION_SKILL
+        let skill = if unlocked.is_empty() || unlocked.contains(&S::calibration()) {
+            S::calibration()
         } else {
             unlocked[0]
         };

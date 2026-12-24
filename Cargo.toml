@@ -7,13 +7,17 @@ license = "MIT"
 default-run = "nat-han-adventures"
 
 [workspace]
-members = ["crates/bandstand"]
+members = ["crates/bandstand", "crates/tilebody", "crates/adapt_engine"]
 # `cargo build`, `cargo test` and `cargo nextest run` cover the engine crate too.
-default-members = [".", "crates/bandstand"]
+default-members = [".", "crates/bandstand", "crates/tilebody", "crates/adapt_engine"]
 
 [dependencies]
 # The music engine (game-free; see crates/bandstand).
 bandstand = { path = "crates/bandstand", features = ["kira", "reflect"] }
+# The tile body physics (Nat and Han; shared with Latka Adventures).
+tilebody = { path = "crates/tilebody" }
+# The adaptive difficulty engine (game-free; see crates/adapt_engine). The game names its skills (src/adapt).
+adapt_engine = { path = "crates/adapt_engine" }
 # bevy_audio is off: our chiptune synth plays straight through kira (one manager: the live
 # music engine is a custom `Sound`, the sfx are static sounds). Inputs reach the audio thread
 # over a lock-free ring buffer.

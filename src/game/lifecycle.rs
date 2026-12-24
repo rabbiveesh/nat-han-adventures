@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 use super::han::{HanAnim, HanBrain, HanNav};
-use super::physics::{Body, HanHead, PlayerControl};
+use super::physics::{HanHead, PlayerControl};
 use super::{
     ActiveLevel, Checkpoint, Fly, GameSet, Goal, Groove, Han, LevelEntity, LevelRun, LevelTile,
     MovingPlatform, Nugget, Player, Pos, PrevPos, RestartLevel, SimClock, Spray, tuning,
@@ -13,6 +13,7 @@ use crate::events::HanSays;
 use crate::input::Action;
 use crate::level::{Level, Levels, TILE, ThingKind, Tile};
 use crate::state::{AppState, CurrentLevel, PlayState};
+use crate::game::{player_body};
 
 /// A level built at runtime (free play, [`crate::freeplay`]) to play instead of
 /// `Levels[CurrentLevel]`. While it exists, entering [`AppState::Playing`] loads it, and
@@ -322,7 +323,7 @@ fn spawn_actors(commands: &mut Commands, level: &Level) {
         Name::new("Player"),
         LevelEntity,
         Player,
-        Body::player(),
+        player_body(),
         PlayerControl::default(),
         Pos(start),
         PrevPos(start),
@@ -332,7 +333,7 @@ fn spawn_actors(commands: &mut Commands, level: &Level) {
         return;
     }
     let han = super::han::spawn_spot(level, start);
-    let mut han_body = Body::player();
+    let mut han_body = player_body();
     han_body.on_ground = true;
     commands.spawn((
         Name::new("Han"),
