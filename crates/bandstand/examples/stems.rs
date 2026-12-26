@@ -7,14 +7,19 @@
 //!     [--low unison|octave|pedal|pads|hits|tacet|alone]
 //!     [--upper soli|tutti|pads|punches|riff|answers|tacet] [--melody lead|trumpet|alto|tenor]
 //!     [--chorus shout|soli|...] [--passes N]
-//!     [--freedom 0..1] [--lead-program N] [--one-pianist] [--guitar-comp] [--rhythm-program N] [--feel swing|bossa|samba|rock|funk]
+//!     [--freedom 0..1] [--lead-program N] [--one-pianist] [--piano-comp] [--manner m] [--bpm N]
+//!     [--guitar-comp] [--rhythm-program N] [--feel swing|bossa|samba|rock|funk]
 //! ```
 //!
 //! `--lead-program` sets the lead channel's GM program (0 acoustic grand, 4 electric piano, ...)
 //! instead of rolling it from the seed: with `--melody lead`, the lead part is then a piano playing
 //! the tune and the solos over the piano part's comping. `--one-pianist` then makes the two one
 //! pianist's hands ([`bandstand::live::roles::one_pianist`]: block chords under the tune, left-hand
-//! shells under the lines). `--guitar-comp` puts a rhythm guitarist on the guitar channel, comping in
+//! shells under the lines). `--piano-comp` hands the piano part to a pianist who comps with both hands and
+//! the pedal, a manner to each 8-bar section ([`bandstand::live::pianist`]; `--manner stride` for
+//! one all through); with `--one-pianist` too, the lead is that pianist's right hand (in place of
+//! the simpler rewrite above). `--bpm` plays the tune at another tempo (a ballad comps nothing like
+//! a burner). `--guitar-comp` puts a rhythm guitarist on the guitar channel, comping in
 //! each bar's feel ([`bandstand::live::roles::guitar_comp`]), on GM `--rhythm-program` (26 jazz by
 //! default); `--feel` forces the band's feel.
 //!
@@ -35,7 +40,7 @@ use bandstand::Frame;
 use bandstand::live::chorus::{Call, Chorus};
 use bandstand::live::font::FontVoicing;
 use bandstand::live::horns::{Horn, Horns, LowRole, Melody, UpperRole};
-use bandstand::live::{Engine, EngineConfig, Input, library, roles, stems};
+use bandstand::live::{Engine, EngineConfig, Input, library, pianist, roles, stems};
 
 const RATE: u32 = 44_100;
 
@@ -60,9 +65,12 @@ fn main() {
     let guitar = args.iter().position(|a| a == "--guitar-comp").map(|i| args.remove(i)).is_some();
     let feel_arg = flag(&mut args, "--feel").map(|s| bandstand::live::feel::Feel::parse(&s).unwrap_or_else(|| panic!("no feel `{s}`")));
     let one_pianist = args.iter().position(|a| a == "--one-pianist").map(|i| args.remove(i)).is_some();
+    let manner = flag(&mut args, "--manner").map(|s| pianist::Manner::parse(&s).unwrap_or_else(|| panic!("no manner `{s}`")));
+    let piano_comp = args.iter().position(|a| a == "--piano-comp").map(|i| args.remove(i)).is_some() || manner.is_some();
+    let bpm: Option<f32> = flag(&mut args, "--bpm").map(|s| s.parse().expect("bpm"));
     let lead_program: Option<u8> = flag(&mut args, "--lead-program").map(|s| s.parse().expect("lead program (0..127)"));
     if args.len() < 2 {
-        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f] [--lead-program N] [--one-pianist] [--guitar-comp] [--feel f]");
+        eprintln!("usage: stems <font.sf2> <out dir> [--seed N] [--song stem] [--horns bone4,bari,tuba] [--low role] [--upper role] [--melody m] [--chorus c] [--passes N] [--freedom f] [--lead-program N] [--one-pianist] [--piano-comp] [--manner m] [--bpm N] [--guitar-comp] [--feel f]");
         std::process::exit(2);
     }
     let font = FontVoicing::load(&std::fs::read(&args[0]).expect("read the soundfont")).expect("parse the soundfont");
@@ -95,7 +103,10 @@ fn main() {
     let rolled_lead = [56, 56, 65, 66, 71][(roll() * 5.0) as usize];
     let lead = lead_program.unwrap_or(rolled_lead);
 
-    let song = library::load(&song_stem).unwrap_or_else(|e| panic!("{e}"));
+    let mut song = library::load(&song_stem).unwrap_or_else(|e| panic!("{e}"));
+    if let Some(bpm) = bpm {
+        song.bpm = bpm;
+    }
     let config = EngineConfig { seed, horns, ..EngineConfig::default() };
     let mut e = Engine::with_config(&song, RATE, config).expect("engine");
     let mut voicing = FontVoicing::big_band(font).with(0, Some(lead));
@@ -120,6 +131,7 @@ fn main() {
     let mut t = 0u64;
     let mut seen: BTreeMap<u64, String> = BTreeMap::new();
     let mut gbars: BTreeMap<u64, roles::GuitarBar> = BTreeMap::new();
+    let mut pbars: BTreeMap<u64, pianist::Bar> = BTreeMap::new();
     let mut events = Vec::new();
     // (A one-shot, the jingle, plays once and ends: stop when it has.)
     while e.beat_clock().position.bar < bars && !e.finished() {
@@ -133,6 +145,9 @@ fn main() {
                 beats: e.shape().bar_beats,
                 feel: b.band.feel,
             });
+            if piano_comp && !pbars.contains_key(&b.slot.index) {
+                pbars.insert(b.slot.index, pianist::Bar::of(&e, b));
+            }
             seen.entry(b.slot.index).or_insert_with(|| {
                 format!(
                     "{{\"bar\":{},\"pass\":{},\"song_bar\":{},\"chorus\":\"{}\",\"feel\":\"{}\",\"low\":\"{}\",\"upper\":\"{}\",\"melody\":\"{}\",\"soloist\":\"{:?}\"}}",
@@ -155,7 +170,11 @@ fn main() {
         let gb: Vec<roles::GuitarBar> = gbars.values().copied().collect();
         roles::guitar_comp(&mut events, &gb, bandstand::live::horns::Horn::Guitar.ch(), RATE, seed);
     }
-    if one_pianist {
+    let mut manners = Vec::new();
+    if piano_comp {
+        let pb: Vec<pianist::Bar> = pbars.into_values().collect();
+        manners = pianist::comp(&mut events, &pb, RATE, seed, pianist::Take { one: one_pianist, manner });
+    } else if one_pianist {
         roles::one_pianist(&mut events, 60.0 / e.shape().bpm as f64 * RATE as f64, seed);
     }
     let len = events.iter().map(|ev| ev.end).max().unwrap_or(t).min(t) + RATE as u64;
@@ -169,8 +188,9 @@ fn main() {
     let peak = mix.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     std::fs::write(out.join(format!("{name}-mix.wav")), stems::wav_f32(&mix, RATE)).expect("write mix");
     let json = format!(
-        "{{\"song\":\"{song_stem}\",\"seed\":{seed},\"bpm\":{},\"sample_rate\":{RATE},\"samples\":{len},\"freedom\":{freedom},\"lead_program\":{lead},\"one_pianist\":{one_pianist},\"guitar_comp\":{guitar},\"forced_feel\":\"{}\",\"horns\":\"{}\",\"forced_low\":\"{}\",\"forced_chorus\":\"{}\",\"peak\":{peak},\"parts\":[{}],\"bars\":[\n{}\n]}}\n",
+        "{{\"song\":\"{song_stem}\",\"seed\":{seed},\"bpm\":{},\"sample_rate\":{RATE},\"samples\":{len},\"freedom\":{freedom},\"lead_program\":{lead},\"one_pianist\":{one_pianist},\"piano_comp\":{piano_comp},\"manners\":[{}],\"guitar_comp\":{guitar},\"forced_feel\":\"{}\",\"horns\":\"{}\",\"forced_low\":\"{}\",\"forced_chorus\":\"{}\",\"peak\":{peak},\"parts\":[{}],\"bars\":[\n{}\n]}}\n",
         e.shape().bpm,
+        manners.iter().map(|m| format!("\"{}\"", m.map_or("", |m| m.slug()))).collect::<Vec<_>>().join(","),
         feel_arg.map_or("", |f| f.slug()),
         horns.slugs(),
         low.map_or("", LowRole::slug),

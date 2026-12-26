@@ -104,6 +104,7 @@ pub mod musician;
 pub mod ornament;
 #[cfg(feature = "kira")]
 pub mod playback;
+pub mod pianist;
 pub mod pocket;
 pub mod soli;
 pub mod player_file;
