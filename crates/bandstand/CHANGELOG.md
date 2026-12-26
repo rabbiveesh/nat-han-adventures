@@ -17,6 +17,23 @@ GitHub Release's notes.
   neoclassical pedal riffs, Motown double-stops, disco scratches, reggae/ska skanks, the
   Jimmy Reed boogie, punk downstrokes, metal chugs and gallops, Travis picking, country
   boom-chick, salsa montuno, highlife lines, 80s power-chord pedals.
+- **A pianist who comps** (`live::pianist`), another training role: replaces a tapped take's
+  piano with two hands on a keyboard playing the same chart. Twenty-four manners by feel and
+  tempo, one to an 8-bar section or half of one (`Manner`: Charlestons from any 8th, Garland's
+  offbeats, two-bar conversations that echo the soloist's rhythm, shells, pads, stride and broken
+  stride, Garner's quarters, fourths, rolled tenths, broken chords, Barry Harris's
+  sixth-diminished movement, big-band riffs, a counter-line above the tune, a walking left hand,
+  a hymn, an offbeat and a vamp after Keith Jarrett, changes struck an 8th early and held over
+  after Bill Evans, locked hands, church triads, bossa, samba,
+  montuno, rock, funk, clav). Voice-led rootless, spread, quartal, upper-structure, cluster and
+  octave voicings with altered dominants. Inside a held chord: suspensions that resolve, line
+  clichés, inner voices leading to the next chord. The sustain pedal, changed as voices move;
+  keys struck a few ms apart, behind the beat as measured on trio records, the spot wandering
+  slowly as the band's own players' do. An upbeat before a change plays the coming chord, in the
+  middle of the bar too. With `Take::one` the
+  lead is the same pianist's right hand and the comp isn't always under it: it crosses the line,
+  and no key is ever under both hands.
+- `examples/stems.rs`: `--piano-comp`, `--manner <manner>`, `--bpm N`.
 - `examples/stems.rs`: `--lead-program N` (the lead's GM program; still rolled when given, so
   a seed rolls the same everything else), `--one-pianist`, `--guitar-comp`,
   `--rhythm-program N`, `--feel <feel>`; the take's JSON records them.
