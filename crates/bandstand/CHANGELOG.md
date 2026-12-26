@@ -18,14 +18,18 @@ GitHub Release's notes.
   Jimmy Reed boogie, punk downstrokes, metal chugs and gallops, Travis picking, country
   boom-chick, salsa montuno, highlife lines, 80s power-chord pedals.
 - **A pianist who comps** (`live::pianist`), another training role: replaces a tapped take's
-  piano with two hands on a keyboard playing the same chart. Eighteen manners, one to an 8-bar
-  section by feel and tempo (`Manner`: Charlestons from any 8th, Garland's offbeats, two-bar
-  conversations, shells, pads with moving inner voices, stride, Garner's quarters, fourths,
-  rolled tenths, broken chords, locked hands, church triads, bossa, samba, montuno, rock, funk,
-  clav); voice-led rootless, spread, quartal, upper-structure, cluster and octave voicings with
-  altered dominants; the sustain pedal; keys struck a few ms apart. With `Take::one` the lead is
-  the same pianist's right hand and the comp isn't always under it: it crosses the line, and no
-  key is ever under both hands.
+  piano with two hands on a keyboard playing the same chart. Twenty-three manners by feel and
+  tempo, one to an 8-bar section or half of one (`Manner`: Charlestons from any 8th, Garland's
+  offbeats, two-bar conversations that echo the soloist's rhythm, shells, pads, stride and broken
+  stride, Garner's quarters, fourths, rolled tenths, broken chords, Barry Harris's
+  sixth-diminished movement, big-band riffs, a counter-line above the tune, a walking left hand,
+  a hymn, an offbeat and a vamp after Keith Jarrett, locked hands, church triads, bossa, samba,
+  montuno, rock, funk, clav). Voice-led rootless, spread, quartal, upper-structure, cluster and
+  octave voicings with altered dominants. Inside a held chord: suspensions that resolve, line
+  clichés, inner voices leading to the next chord. The sustain pedal, changed as voices move;
+  keys struck a few ms apart, behind the beat as measured on trio records. With `Take::one` the
+  lead is the same pianist's right hand and the comp isn't always under it: it crosses the line,
+  and no key is ever under both hands.
 - `examples/stems.rs`: `--piano-comp`, `--manner <manner>`, `--bpm N`.
 - `examples/stems.rs`: `--lead-program N` (the lead's GM program; still rolled when given, so
   a seed rolls the same everything else), `--one-pianist`, `--guitar-comp`,

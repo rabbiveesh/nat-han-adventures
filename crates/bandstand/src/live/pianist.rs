@@ -7,11 +7,16 @@
 //! - **Manners** ([`Manner`]): Charlestons starting anywhere in the bar, Red Garland's offbeats,
 //!   two-bar conversations with the soloist, Bud Powell shells, pads with moving inner voices,
 //!   stride, Erroll Garner's strummed quarters, McCoy Tyner's fourths over a low fifth, rolled
-//!   tenths, broken chords, locked hands, church triads with crushed notes and tremolos, and the
-//!   bossa, samba, montuno, rock and funk ones. One to an 8-bar section.
+//!   tenths, broken chords, Barry Harris's sixth and
+//!   diminished pairs, locked hands, church triads with crushed notes and tremolos, and the
+//!   bossa, samba, montuno, rock and funk ones, big-band riffs, a counter-line over the tune, a walking left hand, and a hymn, an offbeat
+//!   and a vamp after Keith Jarrett.
+//!   One to an 8-bar section, sometimes only half of it (accompanists change tack every few bars).
 //! - **Voicings** ([`Kind`]): rootless and shell left hands, two-handed spreads, fourths, upper
 //!   structures, clusters, Garland's octaves; tensions by the chord and where it resolves; each
 //!   led from the last by the smallest moves, and struck again in another inversion.
+//! - **Motion** inside a held chord: suspensions resolving (4-3, 9-8, 7-6), line clichés, and an
+//!   inner voice walking toward a guide tone of the next chord, which the next voicing takes up.
 //! - **Hands**: keys a few milliseconds apart, the top voice over the inner ones, rolls; the
 //!   sustain pedal, changed just after each new chord, so chords ring into each other.
 //! - **One pianist** ([`Take::one`]): the lead (channel 0) and the comp are the same player's
@@ -147,6 +152,21 @@ pub enum Manner {
     Tenths,
     /// Chords broken into 8ths, the pedal down.
     Broken,
+    /// Barry Harris: sixth and diminished chords by turns, every voice a step up or down the
+    /// sixth-diminished scale.
+    Harris,
+    /// A short riff on the chords' tops, over and over, as a big band's section backs a soloist.
+    Riffs,
+    /// A slow line moving by step above the tune, left-hand chords below.
+    Counter,
+    /// The left hand walks the bass, the right comps on the upbeats (one pianist: walking
+    /// tenths under the line).
+    Walk,
+    /// After Keith Jarrett. Slow: a hymn in four parts, a middle voice leaning on its neighbour on
+    /// 2 or 4, a tenor line in the tune's rests. In time: short chords off the third or seventh,
+    /// nearly all off the beat, and long stretches with no left hand at all. In a straight feel: a
+    /// rocking open-fifth vamp under gospel triads.
+    Jarrett,
     /// Every tune note a block chord ([`Take::one`] only; two players: a conversation).
     Locked,
     /// Triads rocking to the IV and back, crushed notes, tremolos.
@@ -165,7 +185,7 @@ pub enum Manner {
 }
 
 impl Manner {
-    pub const ALL: [Manner; 18] = [
+    pub const ALL: [Manner; 23] = [
         Manner::Charleston,
         Manner::Garland,
         Manner::Conversation,
@@ -176,6 +196,11 @@ impl Manner {
         Manner::Quartal,
         Manner::Tenths,
         Manner::Broken,
+        Manner::Harris,
+        Manner::Riffs,
+        Manner::Counter,
+        Manner::Walk,
+        Manner::Jarrett,
         Manner::Locked,
         Manner::Church,
         Manner::Bossa,
@@ -198,6 +223,11 @@ impl Manner {
             Manner::Quartal => "quartal",
             Manner::Tenths => "tenths",
             Manner::Broken => "broken",
+            Manner::Harris => "harris",
+            Manner::Riffs => "riffs",
+            Manner::Counter => "counter",
+            Manner::Walk => "walk",
+            Manner::Jarrett => "jarrett",
             Manner::Locked => "locked",
             Manner::Church => "church",
             Manner::Bossa => "bossa",
@@ -219,13 +249,13 @@ impl Manner {
         let mut v = match feel {
             Feel::Swing if (beats - 4.0).abs() > 1e-9 => vec![Conversation, Conversation, Pads, Quartal, Tenths, Shells],
             // A ballad: the pedal, both hands wide.
-            Feel::Swing if bpm < 110.0 => vec![Pads, Pads, Tenths, Tenths, Broken, Stride, Conversation, Church],
-            Feel::Swing if bpm < 210.0 => vec![Conversation, Conversation, Conversation, Charleston, Charleston, Garland, Garland, Shells, Pads, Stride, Garner, Quartal, Church],
+            Feel::Swing if bpm < 110.0 => vec![Pads, Pads, Tenths, Tenths, Harris, Counter, Jarrett, Jarrett, Broken, Stride, Conversation, Church],
+            Feel::Swing if bpm < 210.0 => vec![Conversation, Conversation, Conversation, Charleston, Charleston, Garland, Garland, Shells, Pads, Stride, Garner, Quartal, Church, Harris, Riffs, Counter, Walk, Jarrett],
             // Too fast to stride.
-            Feel::Swing => vec![Conversation, Conversation, Charleston, Garland, Shells, Shells, Quartal, Pads],
-            Feel::Bossa => vec![Bossa, Bossa, Bossa, Broken, Pads, Montuno],
+            Feel::Swing => vec![Conversation, Conversation, Charleston, Garland, Shells, Shells, Quartal, Pads, Riffs],
+            Feel::Bossa => vec![Bossa, Bossa, Bossa, Broken, Pads, Counter, Montuno],
             Feel::Samba => vec![Samba, Samba, Samba, Montuno, Bossa],
-            Feel::Rock => vec![Rock, Rock, Church, Broken, Pads],
+            Feel::Rock => vec![Rock, Rock, Church, Jarrett, Jarrett, Broken, Pads],
             Feel::Funk => vec![Funk, Funk, Funk, Clav, Clav, Quartal],
         };
         if one && feel == Feel::Swing {
@@ -240,10 +270,11 @@ impl Manner {
         let slow = ((180.0 - bpm) / 100.0).clamp(0.0, 1.0);
         match self {
             Manner::Pads | Manner::Tenths | Manner::Broken => 0.95,
+            Manner::Jarrett => if bpm < 150.0 { 0.85 } else { 0.1 },
             Manner::Quartal => 0.7,
             Manner::Church | Manner::Rock => 0.35 + 0.3 * slow,
-            Manner::Stride | Manner::Bossa | Manner::Locked | Manner::Conversation => 0.12 + 0.5 * slow,
-            Manner::Funk | Manner::Clav | Manner::Samba | Manner::Garner => 0.03,
+            Manner::Stride | Manner::Bossa | Manner::Locked | Manner::Harris | Manner::Counter | Manner::Conversation => 0.12 + 0.5 * slow,
+            Manner::Funk | Manner::Clav | Manner::Samba | Manner::Garner | Manner::Walk | Manner::Riffs => 0.03,
             _ => 0.08 + 0.3 * slow,
         }
     }
@@ -328,6 +359,59 @@ impl Tones {
             Quality::Dim7 => t(3, 9, 0, 6),
             Quality::Aug => t(4, 10, 2, 8),
         }
+    }
+}
+
+/// Barry Harris's sixth-diminished scale of a chord: its sixth chord's four notes and, between
+/// them, the diminished seventh's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SixDim {
+    /// Pitch classes, each sorted.
+    sixth: [i32; 4],
+    dim: [i32; 4],
+}
+
+impl SixDim {
+    /// Major: its sixth. A minor seventh is the relative major's sixth, a half diminished the
+    /// minor sixth on its third. A dominant keeps its seventh; altered, the minor sixth a half
+    /// step up.
+    fn of(c: Chord, altered: bool) -> SixDim {
+        let r = c.root as i32;
+        let (root, sixth) = match c.quality {
+            Quality::Minor7 => (r + 3, [0, 4, 7, 9]),
+            Quality::HalfDim => (r + 3, [0, 3, 7, 9]),
+            Quality::Dim7 => (r, [0, 3, 6, 9]),
+            Quality::Sus4 => (r + 10, [0, 4, 7, 9]),
+            _ => match c.family() {
+                Family::Dominant if altered => (r + 1, [0, 3, 7, 9]),
+                Family::Dominant | Family::Aug => (r, [0, 4, 7, 10]),
+                Family::Minor => (r, [0, 3, 7, 9]),
+                _ => (r, [0, 4, 7, 9]),
+            },
+        };
+        let on = |x: [i32; 4]| {
+            let mut v = x.map(|i| (root + i).rem_euclid(12));
+            v.sort_unstable();
+            v
+        };
+        SixDim { sixth: on(sixth), dim: on([2, 5, 8, 11]) }
+    }
+
+    fn has(&self, note: i32) -> bool {
+        let p = note.rem_euclid(12);
+        self.sixth.contains(&p) || self.dim.contains(&p)
+    }
+
+    /// `note` (on the scale) moved `steps` along it.
+    fn step(&self, note: i32, steps: i32) -> i32 {
+        let mut n = note;
+        for _ in 0..steps.abs() {
+            n += steps.signum();
+            while !self.has(n) {
+                n += steps.signum();
+            }
+        }
+        n
     }
 }
 
@@ -504,6 +588,26 @@ const FUNK: &[Figure] = &[
     &[(0.75, 1.0), (2.75, 0.15), (3.0, 0.15), (3.5, 0.15)],
 ];
 
+/// Two-bar riffs: (beat, length, steps of the mode from the riff's home).
+type Riff = [&'static [(f64, f64, i32)]; 2];
+const RIFFS: &[Riff] = &[
+    [&[(0.0, 0.4, 0), (0.5, 0.4, 1), (1.5, 1.5, 0)], &[(0.0, 0.4, 0), (0.5, 0.4, 1), (1.5, 0.4, -1), (2.5, 1.0, 0)]],
+    [&[(1.5, 0.4, 2), (2.5, 0.4, 1), (3.5, 0.4, 0)], &[(1.5, 0.4, 0), (2.5, 1.2, -1)]],
+    [&[(0.5, 0.4, 0), (1.0, 0.4, 0), (2.5, 1.0, 2)], &[(0.5, 0.4, 0), (1.0, 0.9, 1)]],
+    [&[(0.0, 1.8, 0), (2.0, 1.8, 1)], &[(0.0, 1.8, 2), (2.0, 0.4, 1), (3.0, 0.8, 0)]],
+];
+
+/// Up to `n` of `c`'s tones close under `top` (none a half step off it), low to high.
+fn under(c: Chord, top: i32, n: usize) -> Vec<i32> {
+    let t = Tones::of(c, None, 0.9);
+    let mut v: Vec<i32> = [t.third, t.fifth, t.seventh, t.ninth].iter().map(|x| top - (top - c.root as i32 - x).rem_euclid(12)).filter(|x| top - x >= 2).collect();
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    v.dedup();
+    v.truncate(n);
+    v.reverse();
+    v
+}
+
 /// Where the comp sits against the line, for a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Seat {
@@ -524,6 +628,12 @@ struct Pianist<'a> {
     rng: Rng,
     keys: Vec<Key>,
     strikes: u32,
+    /// Inner voices moved: when, from which key, to which (the pedal changes with them).
+    moves: Vec<(u64, i32, i32)>,
+    /// The counter-line's last note ([`Manner::Counter`]).
+    counter: Option<i32>,
+    /// The key an inner voice is walking to: the next voicing's, if it can.
+    aim: Option<i32>,
     /// The last voicing struck, for the voice leading.
     prev: Vec<i32>,
     seat: Seat,
@@ -598,6 +708,7 @@ impl Pianist<'_> {
     fn voice(&mut self, kind: Kind, chord: Chord, next: Option<Chord>, center: f64, mel: Option<i32>) -> Vec<i32> {
         let x = self.rng.f();
         let tones = Tones::of(chord, next, x);
+        let aim = self.aim.take();
         let mut best = (f64::MAX, Vec::new());
         for shape in shapes(kind, chord, tones) {
             for octave in 1..8 {
@@ -612,6 +723,9 @@ impl Pianist<'_> {
                     let near = |n: &i32| self.prev.iter().map(|p| (p - n).abs()).min().unwrap_or(0) as f64;
                     cost += 0.7 * v.iter().map(near).sum::<f64>() / v.len() as f64;
                     cost += 0.35 * (hi - self.prev[self.prev.len() - 1]).abs() as f64;
+                }
+                if aim.is_some_and(|a| v.contains(&a)) {
+                    cost -= 6.0;
                 }
                 // Mud: close intervals down low.
                 cost += v.windows(2).filter(|w| w[0] < 48 && w[1] - w[0] < if w[0] < 41 { 7 } else { 4 }).count() as f64 * 6.0;
@@ -639,7 +753,10 @@ impl Pianist<'_> {
     fn strike(&mut self, i: usize, beat: f64, notes: &[i32], t: Touch) {
         let spb = self.bars[i].spb();
         // Behind the drums a little, as pianists comp, and never twice the same.
-        let late = self.between(1.0, 8.0) + self.between(0.0, 7.0);
+        // (Across 300 trio recordings pianists sit 6% of a beat behind the drums, 4.5% behind the
+        // bass: Cheston et al., "Rhythmic qualities of jazz improvisation...", 2024.)
+        let lag = (0.05 * spb).min(self.ms(26.0));
+        let late = lag + self.between(-4.0, 4.0) + self.between(-3.5, 3.5);
         let at = (self.at(i, beat) as f64 + late).max(0.0);
         self.strike_at(i, at, t.len * spb, notes, t);
     }
@@ -719,6 +836,11 @@ impl Pianist<'_> {
                 self.strike(i, beat - 0.5, &v0, touch(0.4, v * 0.8));
             } else {
                 self.chord_hit(i, beat, k, touch(len, v));
+                // A chord held long enough may come in suspended.
+                if len >= 1.2 && self.rng.chance(0.3) {
+                    let after = if len >= 1.8 { 1.0 } else { 0.5 };
+                    self.suspend(i, beat, beat + after, beat + len);
+                }
             }
         }
     }
@@ -783,6 +905,132 @@ impl Pianist<'_> {
                     self.answer(i, a, z);
                 }
             }
+            Manner::Harris => {
+                for (at, len, _) in changes {
+                    if len >= 2.0 {
+                        self.pairs(i, at, at + len);
+                    } else {
+                        let k = self.kind(i, at, len);
+                        self.chord_hit(i, at, k, touch(len * 0.9, 0.9));
+                    }
+                }
+            }
+            Manner::Jarrett if feel != Feel::Swing => {
+                for (at, len, c) in changes {
+                    let low = Self::near(c.bass_pc() as i32, 41.0);
+                    let five = low + if matches!(c.family(), Family::HalfDim | Family::Dim) { 6 } else { 7 };
+                    // The vamp: root, fifth, octave, fifth, rocking in 8ths, the push on the "and" of 2.
+                    for k in 0..(len * 2.0) as usize {
+                        let p = at + k as f64 * 0.5;
+                        let n = [low, five, low + 12, five][k % 4];
+                        if k % 4 != 2 || self.rng.chance(0.8) {
+                            self.strike(i, p, &[n], Touch { layer: 1, ..touch(0.55, if k % 8 == 0 || k % 8 == 3 { 1.0 } else { 0.76 }) });
+                        }
+                    }
+                    let v = self.voice(Kind::Triad, c, None, self.center + 5.0, None);
+                    // The IV over the same root, falling back.
+                    let four: Vec<i32> = v.iter().map(|&n| match (n - c.root as i32).rem_euclid(12) { 3 | 4 => n - (n - c.root as i32).rem_euclid(12) + 5, 7 => n + 2, _ => n }).collect();
+                    let hits: &[(f64, bool, f64)] = if side == 0 { &[(0.0, false, 1.4), (1.5, true, 0.9), (2.5, false, 1.4)] } else { &[(0.5, false, 0.9), (1.5, true, 0.4), (2.0, false, 1.0), (3.5, false, 0.5)] };
+                    for &(p, up, l) in hits.iter().filter(|h| h.0 < len) {
+                        self.strike(i, at + p, if up { &four } else { &v }, touch(l, 0.95));
+                    }
+                    self.prev = v;
+                }
+            }
+            Manner::Jarrett if self.bpm < 115.0 => {
+                for (at, len, c) in changes {
+                    let low = Self::near(c.bass_pc() as i32, 40.0);
+                    self.strike(i, at, &[low], Touch { layer: 1, ..touch(len, 0.92) });
+                    let k = if self.both(i, at, 0.5) { self.pick(&[Kind::Spread, Kind::Rootless]) } else { self.pick(&[Kind::Rootless, Kind::Three]) };
+                    self.chord_hit(i, at, k, Touch { roll: 12.0, ..touch(len, 0.8) });
+                    // The middle leans on 2 or on 4, and comes home if there's time.
+                    if len >= 2.0 {
+                        let p = at + if len >= 4.0 && self.rng.chance(0.4) { 3.0 } else { 1.0 };
+                        if !self.rng.chance(0.4) || !self.suspend(i, at, p, at + len) {
+                            self.neighbour(i, p, at + len);
+                        }
+                    }
+                    if let Some((a, z)) = self.rest(i, 1.5).filter(|x| x.0 >= at && x.0 < at + len) {
+                        self.tenor(i, a, z.min(at + len), c);
+                    }
+                }
+            }
+            Manner::Jarrett => {
+                // Whole bars with the left hand in his lap.
+                let hits: &[(f64, f64)] = if self.rng.chance(if self.take.one { 0.35 } else { 0.15 }) {
+                    &[]
+                } else if self.rng.chance(0.12) {
+                    // Dotted quarters, off the beat: the climax.
+                    &[(0.5, 1.2), (2.0, 1.2), (3.5, 0.9)]
+                } else {
+                    self.pick(&[&[(1.5, 0.3)][..], &[(0.5, 0.3), (2.5, 0.3)], &[(2.5, 0.3), (3.5, 1.4)], &[(1.5, 0.3), (3.5, 0.3)], &[(0.5, 0.3)], &[(3.5, 2.2)]])
+                };
+                for &(p, len) in hits.iter().filter(|h| h.0 < beats) {
+                    let k = self.pick(&[Kind::Rootless, Kind::Rootless, Kind::Three, Kind::Guide]);
+                    self.chord_hit(i, p, k, touch(len, 1.0));
+                }
+            }
+            Manner::Riffs => {
+                let riff = RIFFS[fig.riff];
+                for &(p, len, step) in riff[side].iter().filter(|x| x.0 < beats) {
+                    let Some(c) = self.chord(i, p) else { continue };
+                    // Its shape holds from chord to chord; its notes bend to each.
+                    let scale = Harm::new(c).scale;
+                    let top = scale.step(scale.snap((self.center + 13.0) as u8), step) as i32;
+                    let mut v = under(c, top, 3);
+                    v.push(top);
+                    if self.both(i, p, len) {
+                        v.insert(0, top - 12);
+                        v.sort_unstable();
+                        v.dedup();
+                    } else {
+                        v.iter_mut().for_each(|n| *n -= 12);
+                    }
+                    self.strike(i, p, &v, touch(len, 0.98));
+                    self.prev = v;
+                }
+            }
+            Manner::Counter => {
+                for (at, len, c) in changes {
+                    let k = self.pick(&[Kind::Rootless, Kind::Three, Kind::Open]);
+                    self.chord_hit(i, at, k, touch(len, 0.8));
+                    self.above(i, at, at + len, c);
+                }
+            }
+            Manner::Walk => {
+                let next = self.bars.get(i + 1).and_then(|n| n.chord_at(0.0));
+                let mut last = 0;
+                for q in 0..beats as usize {
+                    let p = q as f64;
+                    let Some(c) = b.chord_at(p) else { continue };
+                    let ahead = if p + 1.0 < beats { b.chord_at(p + 1.0) } else { next };
+                    let (r, scale) = (c.root as i32, Harm::new(c).scale);
+                    let new = q == 0 || chords.iter().any(|x| (x.0 - p).abs() < 1e-9);
+                    let n = match ahead.filter(|a| *a != c) {
+                        _ if new => Self::near(c.bass_pc() as i32, 43.0),
+                        // A half step into the next root.
+                        Some(a) => Self::near(a.bass_pc() as i32, 43.0) + self.pick(&[-1, 1]),
+                        None if q % 2 == 0 => Self::near(r + Tones::of(c, None, 0.9).fifth, last as f64),
+                        None => scale.step(scale.snap(last as u8), self.pick(&[-1, 1])) as i32,
+                    };
+                    last = n;
+                    let mut low = vec![n];
+                    if self.take.one && (new || q == 2) {
+                        // The tenth over it, from the chord.
+                        let third = if scale.contains(((n + 16) % 12) as u8) { 16 } else { 15 };
+                        low.push(n + third);
+                    }
+                    let roll = if low.len() > 1 { 20.0 } else { 0.0 };
+                    self.strike(i, p, &low, Touch { roll, layer: 1, ..touch(0.95, if q % 2 == 1 { 0.95 } else { 0.9 }) });
+                }
+                let ups: &[f64] = self.pick(&[&[0.5, 2.5][..], &[1.5, 3.5], &[1.5], &[0.5, 1.5, 3.5]]);
+                for &p in ups.iter().filter(|p| **p < beats) {
+                    if self.both(i, p, 0.5) {
+                        let k = self.pick(&[Kind::Rootless, Kind::Three, Kind::Cluster]);
+                        self.chord_hit(i, p, k, touch(0.4, 0.95));
+                    }
+                }
+            }
             Manner::Conversation | Manner::Locked => {
                 self.figure(i, side, fig.figure, 1.0, if fast { 0.7 } else { 0.92 }, true, None);
                 if let Some((a, z)) = self.rest(i, 1.5)
@@ -799,7 +1047,7 @@ impl Pianist<'_> {
                     let roll = if self.rng.chance(0.3) { 18.0 } else { 0.0 };
                     self.chord_hit(i, p, k, Touch { roll, ..touch(at + len - p, 0.85) });
                     if len >= 2.0 {
-                        self.inner(i, p, at + len);
+                        self.motion(i, p, at + len);
                     }
                 }
             }
@@ -831,7 +1079,9 @@ impl Pianist<'_> {
                         self.strike(i, p, &low, Touch { roll, layer: 1, ..touch(0.95, 1.08) });
                     } else {
                         let k = self.pick(&[Kind::Rootless, Kind::Three, Kind::Three]);
-                        self.chord_hit(i, p, k, touch(0.5, 0.88));
+                        // Broken stride: the chord an 8th late, held.
+                        let (p, len) = if fig.sparse && four && self.rng.chance(0.7) { (p + 0.5, 0.45) } else { (p, 0.5) };
+                        self.chord_hit(i, p, k, touch(len, 0.88));
                     }
                 }
             }
@@ -876,7 +1126,7 @@ impl Pianist<'_> {
                     {
                         // The stack steps through the mode.
                         let scale = Harm::new(c).scale;
-                        let step = if self.prev[0] < self.center as i32 - 4 || self.rng.chance(0.5) { 1 } else { -1 };
+                        let step = if self.prev[0] < self.center as i32 - 8 { 1 } else if self.prev[0] > self.center as i32 - 2 || self.rng.chance(0.5) { -1 } else { 1 };
                         let v: Vec<i32> = self.prev.iter().map(|&n| scale.step(scale.snap(n as u8), step) as i32).collect();
                         self.strike(i, p, &v, touch(len, 1.05));
                         self.prev = v;
@@ -893,7 +1143,7 @@ impl Pianist<'_> {
                         let k = self.pick(&[Kind::Three, Kind::Rootless, Kind::Cluster]);
                         let p = at + if len >= 4.0 { self.pick(&[1.0, 1.5, 2.0]) } else { 1.0 };
                         self.chord_hit(i, p, k, touch(at + len - p, 0.78));
-                        self.inner(i, p, at + len);
+                        self.motion(i, p, at + len);
                     }
                 }
             }
@@ -1052,7 +1302,10 @@ impl Pianist<'_> {
     /// Two or three chords in the line's rest `a..z` (beats of bar `i`).
     fn answer(&mut self, i: usize, a: f64, z: f64) {
         let p0 = (a + 0.25).floor() + 0.5;
+        // Sometimes what the line just said: its last notes' rhythm, in chords.
+        let said = if self.rng.chance(0.4) { self.said(i, a) } else { Vec::new() };
         let fig: &[(f64, f64)] = self.pick(&[&[(0.0, 0.4), (0.5, 0.9)][..], &[(0.0, 0.4), (1.0, 0.4), (1.5, 0.6)], &[(0.0, 1.2)], &[(0.5, 0.4), (1.0, 0.8)]]);
+        let fig = if said.len() >= 2 { &said[..] } else { fig };
         let from = self.at(i, p0);
         self.keys.retain(|k| k.bar != i || k.start < from);
         for &(p, len) in fig {
@@ -1063,32 +1316,311 @@ impl Pianist<'_> {
         }
     }
 
-    /// An inner voice of the chord just struck moves by step while the rest holds, in
-    /// `from..to` (beats).
-    fn inner(&mut self, i: usize, from: f64, to: f64) {
-        if self.prev.len() < 3 || !self.rng.chance(0.55) {
-            return;
-        }
-        let Some(c) = self.chord(i, from) else { return };
-        let scale = Harm::new(c).scale;
-        let k = 1 + self.rng.below(self.prev.len() - 2);
-        let mut n = self.prev[k];
-        let dir = if self.rng.chance(0.65) { -1 } else { 1 };
-        let mut p = from + 1.0;
-        for _ in 0..2 {
-            let m = scale.step(scale.snap(n as u8), dir) as i32;
-            if p >= to - 0.4 || self.prev.contains(&m) {
+    /// The rhythm of the line's last notes before beat `a` of bar `i`: (beat from the first,
+    /// length), on the 8ths.
+    fn said(&self, i: usize, a: f64) -> Vec<(f64, f64)> {
+        let b = &self.bars[i];
+        let end = b.start as f64 + (a + 0.1) * b.spb();
+        let k = self.lead.partition_point(|l| (l.0 as f64) < end);
+        let mut on: Vec<f64> = Vec::new();
+        for l in self.lead[..k].iter().rev().take(6) {
+            let p = ((l.0 as f64 - b.start as f64) / b.spb() * 2.0).round() / 2.0;
+            if a - p > 3.0 || on.len() == 3 {
                 break;
             }
-            // Its finger moves: the old key lets go.
-            let t = self.at(i, p);
-            if let Some(old) = self.keys.iter_mut().rev().take(8).find(|x| x.note == n && x.end > t) {
-                old.end = t.max(old.start + 1);
+            if on.last() != Some(&p) {
+                on.push(p);
             }
-            self.strike(i, p, &[m], Touch { layer: 3, ..touch(to - p, 0.8) });
-            n = m;
-            p += 1.0;
         }
+        on.reverse();
+        let Some(&first) = on.first() else { return Vec::new() };
+        (0..on.len()).map(|k| (on[k] - first, on.get(k + 1).map_or(0.8, |n| (n - on[k]) * 0.8))).collect()
+    }
+
+    /// A middle voice leans on the scale note beside it at `p` and comes back a beat later (or
+    /// stays, out of time), before `to`.
+    fn neighbour(&mut self, i: usize, p: f64, to: f64) {
+        if p > to - 0.4 || self.prev.len() < 3 {
+            return;
+        }
+        let Some(c) = self.chord(i, p) else { return };
+        let scale = Harm::new(c).scale;
+        let k = 1 + self.rng.below(self.prev.len() - 2);
+        let n = self.prev[k];
+        let m = scale.step(scale.snap(n as u8), if self.rng.chance(0.5) { -1 } else { 1 }) as i32;
+        if !(1..=2).contains(&(m - n).abs()) || self.prev.contains(&m) {
+            return;
+        }
+        self.slide(i, p, n, m, to);
+        if p + 1.0 <= to - 0.4 {
+            self.slide(i, p + 1.0, m, n, to);
+        }
+    }
+
+    /// A few notes stepping through the mode in the tenor, in the tune's rest `a..z`.
+    fn tenor(&mut self, i: usize, a: f64, z: f64, c: Chord) {
+        let scale = Harm::new(c).scale;
+        let mut n = scale.snap(self.pick(&[50, 52, 55])) as i32;
+        let dir = self.pick(&[-1, 1]);
+        let mut p = (a + 0.25).ceil();
+        while p < z - 0.25 {
+            let len = if self.rng.chance(0.6) { 0.5 } else { 1.0 };
+            self.strike(i, p, &[n], Touch { layer: 6, ..touch(len, 0.95) });
+            n = scale.step(n as u8, if self.rng.chance(0.75) { dir } else { -dir }) as i32;
+            p += len;
+        }
+    }
+
+    /// One note of a slow line above the tune, `from..to` over `c`: a chord colour a step or so
+    /// from the line's last, and maybe a passing note on.
+    fn above(&mut self, i: usize, from: f64, to: f64, c: Chord) {
+        let (a, z) = (self.at(i, from), self.at(i, to));
+        let under: Vec<i32> = self.lead.iter().filter(|l| l.0 < z && l.1 > a).map(|l| l.2).collect();
+        let top = under.iter().copied().max().unwrap_or(67);
+        // (One pianist: the same hand plays both, so within its reach, and not over a run.)
+        let low = under.iter().copied().min().unwrap_or(67);
+        let reach = if self.take.one { low + 14 } else { HI - 4 };
+        if self.take.one && under.len() > 4 {
+            return;
+        }
+        let last = self.counter.unwrap_or(top + 5);
+        let t = Tones::of(c, None, 0.9);
+        let r = c.root as i32;
+        let own = [t.third, t.seventh, t.ninth, t.fifth].map(|x| (r + x) % 12);
+        let Some(n) = (top + 3..=reach).filter(|n| own.contains(&(n % 12))).min_by_key(|n| (n - last).abs() * 2 + (*n == last) as i32) else { return };
+        let step = Harm::new(c).scale.step(n as u8, if self.rng.chance(0.6) { -1 } else { 1 }) as i32;
+        let turn = to - from >= 2.0 && step > top + 1 && step <= reach && self.rng.chance(0.5);
+        let mid = if turn { from + (to - from) * 0.5 } else { to };
+        self.strike(i, from, &[n], Touch { layer: 6, ..touch(mid - from, 0.95) });
+        if turn {
+            self.strike(i, mid, &[step], Touch { layer: 6, ..touch(to - mid, 0.85) });
+            let t = self.at(i, mid);
+            self.moves.push((t, n, step));
+        }
+        self.counter = Some(if turn { step } else { n });
+    }
+
+    /// The left hand lands with the right (one pianist): on a phrase's last note, off the beat,
+    /// a chord under it.
+    fn accents(&mut self, manners: &[Option<Manner>]) {
+        for l in 0..self.lead.len() {
+            let (start, end, mel) = self.lead[l];
+            let i = self.bars.partition_point(|b| b.start <= start).saturating_sub(1);
+            if !matches!(manners[i], Some(Manner::Conversation | Manner::Shells | Manner::Charleston)) {
+                continue;
+            }
+            let b = &self.bars[i];
+            let spb = b.spb();
+            let beat = start.saturating_sub(b.start) as f64 / spb;
+            let rests = self.lead.get(l + 1).is_none_or(|n| n.0 as f64 > end as f64 + 0.6 * spb);
+            if !rests || beat >= b.beats || !(0.3..0.85).contains(&beat.fract()) || !self.rng.chance(0.4) {
+                continue;
+            }
+            // (Not on top of a chord of its own.)
+            let near = (0.45 * spb) as u64;
+            if self.keys.iter().any(|k| k.start + near > start && k.start < start + near) {
+                continue;
+            }
+            let Some(c) = self.chord(i, beat) else { continue };
+            let next = self.next_chord(i, beat);
+            self.prev.clear();
+            let v = self.voice(Kind::Rootless, c, next, 57.0, Some(mel));
+            let at = start as f64 + self.between(0.0, 10.0);
+            self.strike_at(i, at, 0.4 * spb, &v, touch(0.0, 1.05));
+        }
+    }
+
+    /// Something moves inside the chord just struck at `from` while the rest holds to `to`
+    /// (beats of bar `i`): a suspension, a line cliché, or a voice on its way to the next chord.
+    fn motion(&mut self, i: usize, from: f64, to: f64) {
+        let x = self.rng.f();
+        if x < 0.4 && self.suspend(i, from, from + 1.0, to) {
+            return;
+        }
+        if x < 0.8 && !self.cliche(i, from, to) {
+            self.lead_on(i, from, to);
+        }
+    }
+
+    /// The finger on `old` moves to `new` at beat `p`, held to `to`.
+    fn slide(&mut self, i: usize, p: f64, old: i32, new: i32, to: f64) {
+        let t = self.at(i, p);
+        for k in self.keys.iter_mut().rev().take(16).filter(|k| k.note == old && k.end > t) {
+            k.end = t.max(k.start + 1);
+        }
+        self.strike(i, p, &[new], Touch { layer: 3, ..touch(to - p, 0.8) });
+        self.moves.push((t, old, new));
+        for n in self.prev.iter_mut().filter(|n| **n == old) {
+            *n = new;
+        }
+        self.prev.sort_unstable();
+    }
+
+    /// The chord just struck at `from` comes in suspended and resolves at `p`: the fourth for
+    /// the third, the ninth for the root, or the seventh for the sixth. False if it can't.
+    fn suspend(&mut self, i: usize, from: f64, p: f64, to: f64) -> bool {
+        let Some(c) = self.chord(i, from) else { return false };
+        if p > to - 0.4 || c.quality == Quality::Sus4 {
+            return false;
+        }
+        let minor = matches!(c.family(), Family::Minor | Family::HalfDim | Family::Dim);
+        let (r, strike) = (c.root as i32, self.strikes);
+        let (a, z) = (self.at(i, from), self.at(i, p));
+        // (interval, how far above it hangs)
+        let mut options = vec![if minor { (3, 2) } else { (4, 1) }];
+        if !matches!(c.family(), Family::Dominant | Family::Dim) {
+            options.push((0, 2));
+            options.push((9, if minor { 1 } else { 2 }));
+        }
+        for (iv, up) in options {
+            let Some(k) = self.keys.iter().rposition(|k| k.strike == strike && (k.note - r).rem_euclid(12) == iv) else { continue };
+            let n = self.keys[k].note;
+            // Room for it: no key in the way, no rub with another, and the tune not already on
+            // the note it resolves to.
+            let clear = self.prev.iter().all(|&x| x == n || (x - n - up).abs() > 1);
+            let tune = self.lead.iter().any(|l| l.0 < z && l.1 > a && (l.2 - n) % 12 == 0);
+            if clear && !tune && self.prev.contains(&n) {
+                self.keys[k].note = n + up;
+                for x in self.prev.iter_mut().filter(|x| **x == n) {
+                    *x = n + up;
+                }
+                self.slide(i, p, n + up, n, to);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A line cliché through a chord of a bar or more, a note a beat: down from a minor chord's
+    /// root (or its seventh) to the sixth, or a major chord's fifth up to the sixth and back.
+    fn cliche(&mut self, i: usize, from: f64, to: f64) -> bool {
+        let Some(c) = self.chord(i, from) else { return false };
+        let (from_iv, steps): (&[i32], &[i32]) = match c.family() {
+            Family::Minor => (&[0, 11, 10], &[-1, -1, -1]),
+            Family::Major => (&[7], &[1, 1, -1]),
+            _ => return false,
+        };
+        if to - from < 3.5 {
+            return false;
+        }
+        let Some((mut n, iv)) = self.prev.iter().rev().map(|&n| (n, (n - c.root as i32).rem_euclid(12))).find(|x| from_iv.contains(&x.1)) else { return false };
+        let steps = if c.family() == Family::Minor { &steps[..(iv + 12 - 9) as usize % 12] } else { steps };
+        let mut moved = false;
+        for (k, d) in steps.iter().enumerate() {
+            let p = from + 1.0 + k as f64;
+            if p > to - 0.4 || self.prev.contains(&(n + d)) {
+                break;
+            }
+            self.slide(i, p, n, n + d, to);
+            n += d;
+            moved = true;
+        }
+        moved
+    }
+
+    /// An inner voice passes toward the next chord's third or seventh, a whole step or a minor
+    /// third off, on the chord's last beat; the next voicing lands on it if it can.
+    fn lead_on(&mut self, i: usize, from: f64, to: f64) {
+        let (Some(c), Some(next)) = (self.chord(i, from), self.next_chord(i, from)) else { return };
+        // (Only into the very next change.)
+        let b = &self.bars[i];
+        let arrives = if to < b.beats - 1e-9 { b.chord_at(to) } else { self.bars.get(i + 1).and_then(|n| n.chord_at(0.0)) };
+        if arrives != Some(next) || self.prev.len() < 3 {
+            return;
+        }
+        let t = Tones::of(next, None, 0.9);
+        let goals = [t.third, t.seventh].map(|x| (next.root as i32 + x).rem_euclid(12));
+        let scale = Harm::new(c).scale;
+        for k in 0..self.prev.len() - 1 {
+            let n = self.prev[k];
+            for d in [-2, 2, -3, 3] {
+                if !goals.contains(&(n + d).rem_euclid(12)) {
+                    continue;
+                }
+                let dir: i32 = if d < 0 { -1 } else { 1 };
+                // By the scale's note between, or the half step next to the goal.
+                let mid = (1..d.abs()).map(|x| n + dir * x).find(|m| scale.contains((m % 12) as u8)).unwrap_or(n + d - dir);
+                let p = to - 1.0;
+                if p < from + 0.5 || self.prev.contains(&mid) {
+                    continue;
+                }
+                self.slide(i, p, n, mid, to);
+                self.aim = Some(n + d);
+                return;
+            }
+        }
+    }
+
+    /// Barry Harris's movement over one chord, `from..to`: its sixth chord, then the diminished
+    /// and the sixth by turns, all four voices a step along the sixth-diminished scale, ending
+    /// on a sixth.
+    fn pairs(&mut self, i: usize, from: f64, to: f64) {
+        let Some(c) = self.chord(i, from) else { return };
+        let altered = Tones::of(c, self.next_chord(i, from), 0.9).altered;
+        let six = SixDim::of(c, altered);
+        // Close around the middle, or drop 2 with both hands.
+        let drop = self.both(i, from, 1.0) && self.rng.chance(0.6);
+        let center = self.center + if drop { 3.0 } else { 0.0 };
+        let mut best = (f64::MAX, Vec::new());
+        for low in (LO + 12)..70 {
+            if !six.sixth.contains(&(low % 12)) {
+                continue;
+            }
+            let mut v = vec![low];
+            while v.len() < 4 {
+                v.push(six.step(v[v.len() - 1], 2));
+            }
+            if drop {
+                v[2] -= 12;
+                v.sort_unstable();
+            }
+            let mean = v.iter().sum::<i32>() as f64 / 4.0;
+            let led = self.prev.last().map_or(0.0, |p| 0.4 * (p - v[3]).abs() as f64);
+            let cost = (mean - center).abs() + led + self.rng.f();
+            if cost < best.0 {
+                best = (cost, v);
+            }
+        }
+        let mut v = best.1;
+        // Over a dominant, the shape floats up in minor thirds: its diminished's four dominants.
+        let float = c.family() == Family::Dominant && altered && self.rng.chance(0.6);
+        // The outer voices part, sixth and diminished by turns still.
+        let part = !float && drop && self.rng.chance(0.3);
+        let every = if self.bpm < 150.0 && self.rng.chance(0.5) { 0.5 } else { 1.0 };
+        let most = ((to - from) / every) as usize;
+        // An odd number of chords: sixth, dim, sixth...
+        let n = if most.is_multiple_of(2) { most - 1 } else { most }.min(if float || part { 3 } else { self.pick(&[3, 5, 5]) });
+        let mean = v.iter().sum::<i32>() as f64 / 4.0;
+        let mut dir = if mean > center + 2.0 { -1 } else if mean < center - 2.0 { 1 } else { self.pick(&[-1, 1]) };
+        for k in 0..n {
+            if k > 0 {
+                if k == 2 && n == 5 && self.rng.chance(0.3) {
+                    dir = -dir;
+                }
+                v = v.iter().enumerate().map(|(j, &x)| if float { x + 3 } else { six.step(x, if part { if j < 2 { -1 } else { 1 } } else { dir }) }).collect();
+                // (Every voice moves, so the pedal does.)
+                let t = self.at(i, from + k as f64 * every);
+                self.moves.push((t, 0, 0));
+            }
+            let p = from + k as f64 * every;
+            let mel = self.lead_at(self.at(i, p));
+            let hit: Vec<i32> = v.iter().copied().filter(|x| mel.is_none_or(|m| !matches!((x - m).abs(), 1 | 13))).collect();
+            let len = if k + 1 == n { to - p } else { every };
+            // A note borrowed from the other chord, resolving into this one.
+            let late = v[1 + self.rng.below(2)];
+            let lent = six.step(late, 1);
+            let clear = hit.contains(&late) && hit.iter().all(|&x| x == late || (x - lent).abs() > 1) && (lent - late) <= 2;
+            self.prev = hit.clone();
+            if !float && len >= 1.0 && k % 2 == 0 && clear && self.rng.chance(0.35) {
+                let hit: Vec<i32> = hit.iter().map(|&x| if x == late { lent } else { x }).collect();
+                self.prev = hit.clone();
+                self.strike(i, p, &hit, touch(len, 0.92));
+                self.slide(i, p + 0.5, lent, late, p + len);
+            } else {
+                self.strike(i, p, &hit, touch(len, if k % 2 == 0 { 0.92 } else { 0.84 }));
+            }
+        }
+        self.prev = v;
     }
 
     /// A crushed note: the half step under the chord's third, just before it.
@@ -1158,6 +1690,12 @@ impl Pianist<'_> {
                 // A passing note (or one from outside) takes a diminished chord.
                 vec![iv + 3, iv + 6, iv + 9]
             };
+            let six = SixDim::of(c, false);
+            if locked && len < 0.9 && six.has(mel) {
+                // The line's own sixth or diminished (a long note keeps the chord's colours).
+                let own = if six.sixth.contains(&(mel % 12)) { six.sixth } else { six.dim };
+                pcs = own.map(|p| (p - c.root as i32).rem_euclid(12)).to_vec();
+            }
             pcs.retain(|p| (p - iv).rem_euclid(12) != 0);
             // Close position, down from the tune (nothing a half step under it).
             let mut v: Vec<i32> = pcs.iter().map(|p| mel - (iv - p).rem_euclid(12)).filter(|&n| mel - n >= 2).collect();
@@ -1212,7 +1750,15 @@ impl Pianist<'_> {
                 let p = m.pedal(self.bpm) * if self.take.one && line > 5 { 0.25 } else { 1.0 };
                 if self.rng.chance(p) {
                     let late = 40.0 + 50.0 * self.rng.f();
-                    spans.push((from + (0.1 * b.spb()) as u64, to + self.ms(late) as u64));
+                    // Changed at every inner move, or the note it left would smear.
+                    let (mut down, step) = (from, (0.1 * b.spb()) as u64);
+                    let mut cuts: Vec<u64> = self.moves.iter().map(|m| m.0).filter(|&t| t > from + step && t < to).collect();
+                    cuts.sort_unstable();
+                    for up in cuts {
+                        spans.push((down + step, up + self.ms(40.0) as u64));
+                        down = up;
+                    }
+                    spans.push((down + step, to + self.ms(late) as u64));
                 }
             }
         }
@@ -1229,6 +1775,8 @@ struct Plan {
     sparse: bool,
     /// The left hand plays the roots (bossa); the sus on the turn (rock).
     bass: bool,
+    /// Which of [`RIFFS`].
+    riff: usize,
 }
 
 /// Replace the take's piano (channel 1 of `events`) with a pianist comping on `bars`' chords.
@@ -1237,6 +1785,11 @@ struct Plan {
 /// ring on while the pedal is down. Loudness follows the take's own comp (its dynamics, and the
 /// mix ducking it under the lead).
 pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u64, take: Take) -> Vec<Option<Manner>> {
+    play(events, bars, sample_rate, seed, take).0
+}
+
+/// [`comp`], and the inner voices' moves (when, from which key, to which; 0, 0: all of them).
+fn play(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u64, take: Take) -> (Vec<Option<Manner>>, Vec<(u64, i32, i32)>) {
     let kept = |b: &Bar| b.arranged || b.chords.is_empty() || (b.band && !take.one);
     let mut old: Vec<NoteEvent> = events.iter().filter(|e| e.ch == 1 && !e.sound.notes().is_empty()).copied().collect();
     old.sort_by_key(|e| e.start);
@@ -1247,7 +1800,7 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
         .collect();
     line.sort_unstable();
     if old.is_empty() || bars.is_empty() {
-        return vec![None; bars.len()];
+        return (vec![None; bars.len()], Vec::new());
     }
     let mut p = Pianist {
         bars,
@@ -1257,6 +1810,9 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
         rng: Rng::new(seed ^ 0x0070_6961_6E6F),
         keys: Vec::new(),
         strikes: 0,
+        moves: Vec::new(),
+        aim: None,
+        counter: None,
         prev: Vec::new(),
         seat: Seat::Natural,
         center: 58.0,
@@ -1264,11 +1820,11 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
     };
     let mut manners: Vec<Option<Manner>> = vec![None; bars.len()];
     let mut now: Option<(Manner, Feel, f64)> = None;
-    let mut plan = Plan { figure: SWING[0], shift: 0.0, sparse: false, bass: false };
+    let mut plan = Plan { figure: SWING[0], shift: 0.0, sparse: false, bass: false, riff: 0 };
     let mut since = 0;
     for (i, b) in bars.iter().enumerate() {
         p.bpm = 60.0 * p.sr / b.spb();
-        let turn = b.song_bar.is_multiple_of(8) || now.is_none_or(|n| n.1 != b.feel || n.2 != b.beats);
+        let turn = b.song_bar.is_multiple_of(8) || (b.song_bar.is_multiple_of(4) && p.rng.chance(0.35)) || now.is_none_or(|n| n.1 != b.feel || n.2 != b.beats);
         if turn {
             // A new section: another manner, another seat.
             let mut choices = Manner::choices(b.feel, p.bpm, b.beats, take.one);
@@ -1294,7 +1850,7 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
                 _ if (b.beats - 3.0).abs() < 1e-9 => WALTZ,
                 _ => SWING,
             };
-            plan = Plan { figure: p.pick(table), shift: p.pick(&[0.0, 0.0, 0.5, 1.0, 1.5, 2.0]), sparse: p.rng.chance(0.4), bass: p.rng.chance(if take.one { 0.7 } else { 0.3 }) };
+            plan = Plan { figure: p.pick(table), shift: p.pick(&[0.0, 0.0, 0.5, 1.0, 1.5, 2.0]), sparse: p.rng.chance(0.4), bass: p.rng.chance(if take.one { 0.7 } else { 0.3 }), riff: p.rng.below(RIFFS.len()) };
             let end = bars[(i + 3).min(bars.len() - 1)].end;
             let notes: Vec<i32> = line.iter().filter(|l| l.0 >= b.start && l.0 < end).map(|l| l.2).collect();
             let home = 57.0 + 4.0 * p.rng.f();
@@ -1313,6 +1869,7 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
     }
     if take.one {
         p.harmonize(&manners);
+        p.accents(&manners);
     }
     p.lift();
     let pedal = p.pedal(&manners);
@@ -1324,6 +1881,7 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
     for k in &mut p.keys {
         k.end = ring(k.start, k.end);
     }
+    let moves = p.moves;
     let mut keys = p.keys;
     keys.sort_by_key(|k| (k.note, k.start));
     let settle = (sample_rate / 50) as u64; // 20 ms
@@ -1404,7 +1962,7 @@ pub fn comp(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u
         });
         seq += 1;
     }
-    manners
+    (manners, moves)
 }
 
 #[cfg(test)]
@@ -1457,6 +2015,7 @@ mod tests {
     #[test]
     fn every_manner_plays() {
         for m in Manner::ALL {
+            // (Jarrett's: the three guises are below.)
             let feel = match m {
                 Manner::Bossa | Manner::Montuno => Some(Feel::Bossa),
                 Manner::Samba => Some(Feel::Samba),
@@ -1548,6 +2107,82 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Suspensions and inner lines: they happen, each moves by a step or two, and the key left
+    /// behind doesn't ring on under the one it moved to (the pedal changes).
+    #[test]
+    fn inner_voices_move_and_do_not_smear() {
+        // (The pedal comes up as much as 90 ms after a change.)
+        let mut down = 0;
+        for (seed, m) in [(3, Manner::Pads), (4, Manner::Tenths), (5, Manner::Conversation), (6, Manner::Bossa)] {
+            let feel = if m == Manner::Bossa { Feel::Bossa } else { Feel::Swing };
+            let (mut evs, bars) = tapped("body_and_soul", seed, Some(feel), 80.0);
+            let (_, moves) = play(&mut evs, &bars, RATE, seed, Take { one: false, manner: Some(m) });
+            assert!(moves.len() >= 3 || !matches!(m, Manner::Pads | Manner::Tenths), "{m:?}: {} moves", moves.len());
+            let k = keys(&evs, 1);
+            let ms = RATE as u64 / 1000;
+            for (t, old, new) in moves.into_iter().filter(|m| m.1 > 0) {
+                assert!((1..=2).contains(&(old - new).abs()), "{m:?}: {old} to {new}");
+                down += (new < old) as usize;
+                let smear = k.iter().find(|k| k.2 as i32 == old && k.0 + 20 * ms < t && k.1 > t + 100 * ms);
+                assert!(smear.is_none(), "{m:?}: {old} rings on past its move to {new} at {t}: {smear:?}");
+            }
+        }
+        assert!(down > 0);
+    }
+
+    /// After Jarrett: slow, swinging and straight are three textures: the swing one off the beat
+    /// and full of holes, the hymn's middle voices moving, the vamp busy.
+    #[test]
+    fn jarrett_has_three_guises() {
+        let of = |bpm: f32, feel| {
+            let (mut evs, bars) = tapped("body_and_soul", 2, Some(feel), bpm);
+            let (manners, moves) = play(&mut evs, &bars, RATE, 2, Take { one: true, manner: Some(Manner::Jarrett) });
+            let on = played(&bars, &manners);
+            (keys(&evs, 1).into_iter().filter(|k| on.contains(&k.3)).collect::<Vec<_>>(), moves.len(), bars, on.len())
+        };
+        let (_, moves, _, n) = of(66.0, Feel::Swing);
+        assert!(moves * 2 > n, "{moves} inner moves in {n} bars");
+        let (swing, _, bars, n) = of(180.0, Feel::Swing);
+        let holes = bars.iter().filter(|b| !swing.iter().any(|k| k.3 == b.index)).count();
+        assert!(holes * 6 > n, "{holes} bars of {n} without a left hand");
+        let (vamp, _, _, n) = of(110.0, Feel::Rock);
+        assert!(vamp.len() > 8 * n, "{} keys in {n} bars", vamp.len());
+    }
+
+    /// The counter-line sings over the tune, and the line's own rhythm comes back in chords.
+    #[test]
+    fn the_counter_line_sits_above() {
+        let (mut evs, bars) = tapped("body_and_soul", 11, Some(Feel::Swing), 80.0);
+        comp(&mut evs, &bars, RATE, 11, Take { one: true, manner: Some(Manner::Counter) });
+        let (lead, k) = (keys(&evs, 0), keys(&evs, 1));
+        let over = k.iter().filter(|k| lead.iter().any(|l| l.0 < k.0 + 100 && l.1 > k.0 && k.2 > l.2)).count();
+        assert!(over >= 8, "{over} keys over the tune");
+    }
+
+    /// The sixth and the diminished between them are eight notes, and a step along them turns
+    /// every voice of the one chord into the other.
+    #[test]
+    fn sixth_and_diminished_take_turns() {
+        for (q, _) in Quality::ALL {
+            for altered in [false, true] {
+                let c = Chord::new(7, q);
+                let s = SixDim::of(c, altered);
+                if q == Quality::Dim7 {
+                    continue;
+                }
+                assert!(s.sixth.iter().all(|p| !s.dim.contains(p)), "{q:?}: {s:?}");
+                for dir in [-1, 1] {
+                    for p in s.sixth {
+                        assert!(s.dim.contains(&(s.step(60 + p, dir) % 12)), "{q:?}: {s:?}");
+                        assert!(s.sixth.contains(&(s.step(60 + p, 2 * dir) % 12)), "{q:?}: {s:?}");
+                    }
+                }
+            }
+        }
+        // C6: C E G A, B D F Ab.
+        assert_eq!(SixDim::of(Chord::new(0, Quality::Maj7), false), SixDim { sixth: [0, 4, 7, 9], dim: [2, 5, 8, 11] });
     }
 
     #[test]
