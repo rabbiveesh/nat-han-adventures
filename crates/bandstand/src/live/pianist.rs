@@ -10,13 +10,15 @@
 //!   tenths, broken chords, Barry Harris's sixth and
 //!   diminished pairs, locked hands, church triads with crushed notes and tremolos, and the
 //!   bossa, samba, montuno, rock and funk ones, big-band riffs, a counter-line over the tune, a walking left hand, and a hymn, an offbeat
-//!   and a vamp after Keith Jarrett.
+//!   and a vamp after Keith Jarrett, and changes struck an 8th early and held over, after Bill Evans.
 //!   One to an 8-bar section, sometimes only half of it (accompanists change tack every few bars).
 //! - **Voicings** ([`Kind`]): rootless and shell left hands, two-handed spreads, fourths, upper
 //!   structures, clusters, Garland's octaves; tensions by the chord and where it resolves; each
 //!   led from the last by the smallest moves, and struck again in another inversion.
 //! - **Motion** inside a held chord: suspensions resolving (4-3, 9-8, 7-6), line clichés, and an
 //!   inner voice walking toward a guide tone of the next chord, which the next voicing takes up.
+//! - **Anticipation**: a chord on the upbeat before a change is the coming one, over the bar line
+//!   or in the middle of the bar, and the pedal changes with it.
 //! - **Hands**: keys a few milliseconds apart, the top voice over the inner ones, rolls; the
 //!   sustain pedal, changed just after each new chord, so chords ring into each other.
 //! - **One pianist** ([`Take::one`]): the lead (channel 0) and the comp are the same player's
@@ -35,6 +37,7 @@ use super::chorus::Chorus;
 use super::engine::{CommittedBar, Engine};
 use super::feel::Feel;
 use super::ornament::Harm;
+use super::pocket;
 use super::voice::{Fx, NoteEvent, Sound};
 use crate::accomp::Rng;
 use crate::chart::{Chord, Family, Quality};
@@ -167,6 +170,10 @@ pub enum Manner {
     /// nearly all off the beat, and long stretches with no left hand at all. In a straight feel: a
     /// rocking open-fifth vamp under gospel triads.
     Jarrett,
+    /// After Bill Evans: the change comes an 8th early, on the "and" before it, and rings over the
+    /// beat (and the bar line) while a voice inside moves; in time, some are let go short and a
+    /// phrase of dotted quarters crosses the bar.
+    Evans,
     /// Every tune note a block chord ([`Take::one`] only; two players: a conversation).
     Locked,
     /// Triads rocking to the IV and back, crushed notes, tremolos.
@@ -185,7 +192,7 @@ pub enum Manner {
 }
 
 impl Manner {
-    pub const ALL: [Manner; 23] = [
+    pub const ALL: [Manner; 24] = [
         Manner::Charleston,
         Manner::Garland,
         Manner::Conversation,
@@ -201,6 +208,7 @@ impl Manner {
         Manner::Counter,
         Manner::Walk,
         Manner::Jarrett,
+        Manner::Evans,
         Manner::Locked,
         Manner::Church,
         Manner::Bossa,
@@ -228,6 +236,7 @@ impl Manner {
             Manner::Counter => "counter",
             Manner::Walk => "walk",
             Manner::Jarrett => "jarrett",
+            Manner::Evans => "evans",
             Manner::Locked => "locked",
             Manner::Church => "church",
             Manner::Bossa => "bossa",
@@ -247,13 +256,13 @@ impl Manner {
     pub fn choices(feel: Feel, bpm: f64, beats: f64, one: bool) -> Vec<Manner> {
         use Manner::*;
         let mut v = match feel {
-            Feel::Swing if (beats - 4.0).abs() > 1e-9 => vec![Conversation, Conversation, Pads, Quartal, Tenths, Shells],
+            Feel::Swing if (beats - 4.0).abs() > 1e-9 => vec![Conversation, Conversation, Evans, Evans, Pads, Quartal, Tenths, Shells],
             // A ballad: the pedal, both hands wide.
-            Feel::Swing if bpm < 110.0 => vec![Pads, Pads, Tenths, Tenths, Harris, Counter, Jarrett, Jarrett, Broken, Stride, Conversation, Church],
-            Feel::Swing if bpm < 210.0 => vec![Conversation, Conversation, Conversation, Charleston, Charleston, Garland, Garland, Shells, Pads, Stride, Garner, Quartal, Church, Harris, Riffs, Counter, Walk, Jarrett],
+            Feel::Swing if bpm < 110.0 => vec![Pads, Pads, Tenths, Tenths, Harris, Counter, Jarrett, Jarrett, Evans, Evans, Broken, Stride, Conversation, Church],
+            Feel::Swing if bpm < 210.0 => vec![Conversation, Conversation, Conversation, Charleston, Charleston, Garland, Garland, Shells, Pads, Stride, Garner, Quartal, Church, Harris, Riffs, Counter, Walk, Jarrett, Evans, Evans],
             // Too fast to stride.
-            Feel::Swing => vec![Conversation, Conversation, Charleston, Garland, Shells, Shells, Quartal, Pads, Riffs],
-            Feel::Bossa => vec![Bossa, Bossa, Bossa, Broken, Pads, Counter, Montuno],
+            Feel::Swing => vec![Conversation, Conversation, Charleston, Garland, Shells, Shells, Quartal, Pads, Riffs, Evans],
+            Feel::Bossa => vec![Bossa, Bossa, Bossa, Broken, Pads, Counter, Montuno, Evans],
             Feel::Samba => vec![Samba, Samba, Samba, Montuno, Bossa],
             Feel::Rock => vec![Rock, Rock, Church, Jarrett, Jarrett, Broken, Pads],
             Feel::Funk => vec![Funk, Funk, Funk, Clav, Clav, Quartal],
@@ -271,6 +280,7 @@ impl Manner {
         match self {
             Manner::Pads | Manner::Tenths | Manner::Broken => 0.95,
             Manner::Jarrett => if bpm < 150.0 { 0.85 } else { 0.1 },
+            Manner::Evans => 0.2 + 0.7 * slow,
             Manner::Quartal => 0.7,
             Manner::Church | Manner::Rock => 0.35 + 0.3 * slow,
             Manner::Stride | Manner::Bossa | Manner::Locked | Manner::Harris | Manner::Counter | Manner::Conversation => 0.12 + 0.5 * slow,
@@ -630,6 +640,12 @@ struct Pianist<'a> {
     strikes: u32,
     /// Inner voices moved: when, from which key, to which (the pedal changes with them).
     moves: Vec<(u64, i32, i32)>,
+    /// Chords struck ahead of their change (the pedal changes with them, not on the beat).
+    pushes: Vec<u64>,
+    /// The bar whose first chord the bar before struck, held over the bar line ([`Manner::Evans`]).
+    over: Option<usize>,
+    /// The take's seed (the comp's slow wander about its spot: [`pocket::wander`]).
+    seed: u64,
     /// The counter-line's last note ([`Manner::Counter`]).
     counter: Option<i32>,
     /// The key an inner voice is walking to: the next voicing's, if it can.
@@ -664,7 +680,8 @@ impl Pianist<'_> {
         v[self.rng.below(v.len())]
     }
 
-    /// Bar `i`'s chord at `beat`; from the last 8th on, the next bar's (anticipated).
+    /// Bar `i`'s chord at `beat`; in the 8th before a change, the coming one (anticipated), in
+    /// the middle of the bar as over the bar line.
     fn chord(&self, i: usize, beat: f64) -> Option<Chord> {
         let b = &self.bars[i];
         if beat >= b.beats - 0.5 - 1e-9
@@ -672,7 +689,20 @@ impl Pianist<'_> {
         {
             return Some(n);
         }
-        b.chord_at(beat)
+        b.chord_at(if beat.rem_euclid(1.0) >= 0.5 - 1e-9 { beat + 0.5 } else { beat })
+    }
+
+    /// Note a strike at `beat` that is ahead of its chord's change.
+    fn pushed(&mut self, i: usize, beat: f64) {
+        if self.chord(i, beat) != self.bars[i].chord_at(beat) {
+            self.pushes.push(self.at(i, beat));
+        }
+    }
+
+    /// When the pedal changes for the change at `t`: with the chord, if it was struck ahead.
+    fn change(&self, t: u64, spb: f64) -> u64 {
+        let from = t.saturating_sub((0.6 * spb) as u64);
+        self.pushes.iter().copied().filter(|&p| p >= from && p < t).min().unwrap_or(t)
     }
 
     /// The chord after the one at `beat`.
@@ -757,7 +787,10 @@ impl Pianist<'_> {
         // bass: Cheston et al., "Rhythmic qualities of jazz improvisation...", 2024.)
         let lag = (0.05 * spb).min(self.ms(26.0));
         let late = lag + self.between(-4.0, 4.0) + self.between(-3.5, 3.5);
-        let at = (self.at(i, beat) as f64 + late).max(0.0);
+        // And the spot itself wanders, over tens of seconds, as each of the band's does.
+        let t0 = self.at(i, beat);
+        let wander = pocket::wander(self.seed, 1, self.sr, t0) * if self.bars[i].feel == Feel::Swing { 1.0 } else { 0.5 };
+        let at = (t0 as f64 + late + self.ms(wander)).max(0.0);
         self.strike_at(i, at, t.len * spb, notes, t);
     }
 
@@ -784,6 +817,7 @@ impl Pianist<'_> {
     /// A chord of `kind` at `beat`, voice-led.
     fn chord_hit(&mut self, i: usize, beat: f64, kind: Kind, t: Touch) {
         let Some(chord) = self.chord(i, beat) else { return };
+        self.pushed(i, beat);
         let mel = self.lead_at(self.at(i, beat));
         let next = self.next_chord(i, beat);
         // The right hand joining brings the middle up.
@@ -798,6 +832,23 @@ impl Pianist<'_> {
         if !v.is_empty() {
             self.prev = v;
         }
+    }
+
+    /// Strike the chord that is due at beat `due` an 8th ahead of it, and hold it over for its
+    /// `len` beats (in time, sometimes let go short). False if there is none.
+    fn push(&mut self, i: usize, due: f64, len: f64) -> bool {
+        let p = due - 0.5;
+        if self.chord(i, p).is_none() {
+            return false;
+        }
+        let k = self.evans_kind(i, p);
+        let hold = if self.bpm >= 130.0 && self.rng.chance(0.3) { 0.45 } else { 0.5 + len };
+        self.chord_hit(i, p, k, touch(hold, 0.94));
+        true
+    }
+
+    fn evans_kind(&mut self, i: usize, beat: f64) -> Kind {
+        if self.both(i, beat, 0.5) { self.pick(&[Kind::Rootless, Kind::Cluster, Kind::Spread, Kind::Upper]) } else { self.pick(&[Kind::Rootless, Kind::Rootless, Kind::Cluster, Kind::Three]) }
     }
 
     /// The kind for a hit: both hands if they're free, the left if not.
@@ -970,10 +1021,57 @@ impl Pianist<'_> {
                     self.chord_hit(i, p, k, touch(len, 1.0));
                 }
             }
+            Manner::Evans => {
+                let slow = self.bpm < 130.0;
+                // Is this chord down already, struck by the 8th before it?
+                let mut down = self.over.take() == Some(i);
+                if !slow && four && changes.len() == 1 && !down && self.rng.chance(0.2) {
+                    // Dotted quarters, off the beat and over the bar line.
+                    for p in [0.5, 2.0] {
+                        let k = self.evans_kind(i, p);
+                        self.chord_hit(i, p, k, touch(1.2, 0.98));
+                    }
+                    self.over = self.push(i, beats, beats).then_some(i + 1);
+                    return;
+                }
+                for (k, &(at, len, c)) in changes.iter().enumerate() {
+                    let end = at + len;
+                    // The next change, and how long it lasts.
+                    let next = match changes.get(k + 1) {
+                        Some(n) => Some((n.2, n.1)),
+                        None => self.bars.get(i + 1).filter(|n| !n.arranged && !n.rest && (self.take.one || !n.band)).and_then(|n| Some((n.chord_at(0.0)?, n.chords.get(1).map_or(n.beats, |c| c.0)))),
+                    };
+                    let ahead = next.filter(|n| len >= 1.0 && self.rng.chance(if n.0 != c { 0.88 } else { 0.35 }));
+                    let to = if ahead.is_some() { end - 0.5 } else { end };
+                    // Held, or (in time) let go and answered.
+                    let mut from = at;
+                    if !down {
+                        // (The same chord again waits for an upbeat.)
+                        let again = at == 0.0 && i > 0 && self.bars[i - 1].chords.last().is_some_and(|x| x.1 == c);
+                        from = if again && len >= 3.0 { self.pick(&[0.5, 1.5]) } else { at };
+                        let k = self.evans_kind(i, from);
+                        self.chord_hit(i, from, k, touch(to - from, 0.86));
+                    }
+                    if to - from >= 1.9 && (slow || self.rng.chance(0.6)) {
+                        self.motion(i, from, to);
+                    } else if len >= 3.0 && self.rng.chance(0.5) {
+                        let p = at + self.pick(&[1.5, 2.0]);
+                        let k = self.evans_kind(i, p);
+                        self.chord_hit(i, p, k, touch(0.4, 0.8));
+                    }
+                    if slow && self.take.one && len >= 2.0 && self.rng.chance(0.5) {
+                        // The root comes on the beat, under the chord already ringing.
+                        self.strike(i, at, &[Self::near(c.bass_pc() as i32, 40.0)], Touch { layer: 1, ..touch(to - at, 0.82) });
+                    }
+                    down = ahead.is_some_and(|n| self.push(i, end, n.1));
+                }
+                self.over = down.then_some(i + 1);
+            }
             Manner::Riffs => {
                 let riff = RIFFS[fig.riff];
                 for &(p, len, step) in riff[side].iter().filter(|x| x.0 < beats) {
                     let Some(c) = self.chord(i, p) else { continue };
+                    self.pushed(i, p);
                     // Its shape holds from chord to chord; its notes bend to each.
                     let scale = Harm::new(c).scale;
                     let top = scale.step(scale.snap((self.center + 13.0) as u8), step) as i32;
@@ -1216,6 +1314,7 @@ impl Pianist<'_> {
                 let mut k = 0usize;
                 for &(p, octave) in line.iter().filter(|x| x.0 < beats) {
                     let Some(c) = self.chord(i, p) else { continue };
+                    self.pushed(i, p);
                     let t = Tones::of(c, None, 0.9);
                     let r = c.root as i32;
                     if octave {
@@ -1523,9 +1622,7 @@ impl Pianist<'_> {
     fn lead_on(&mut self, i: usize, from: f64, to: f64) {
         let (Some(c), Some(next)) = (self.chord(i, from), self.next_chord(i, from)) else { return };
         // (Only into the very next change.)
-        let b = &self.bars[i];
-        let arrives = if to < b.beats - 1e-9 { b.chord_at(to) } else { self.bars.get(i + 1).and_then(|n| n.chord_at(0.0)) };
-        if arrives != Some(next) || self.prev.len() < 3 {
+        if self.chord(i, to) != Some(next) || self.prev.len() < 3 {
             return;
         }
         let t = Tones::of(next, None, 0.9);
@@ -1743,8 +1840,8 @@ impl Pianist<'_> {
         for (i, b) in self.bars.iter().enumerate() {
             let Some(m) = manners[i] else { continue };
             for (k, c) in b.chords.iter().enumerate() {
-                let from = self.at(i, c.0);
-                let to = b.chords.get(k + 1).map_or(b.end, |n| self.at(i, n.0));
+                let from = self.change(self.at(i, c.0), b.spb());
+                let to = self.change(b.chords.get(k + 1).map_or(b.end, |n| self.at(i, n.0)), b.spb());
                 let line = self.lead.iter().filter(|l| l.0 >= from && l.0 < to).count();
                 // Not under a run: the pianist's own line would smear.
                 let p = m.pedal(self.bpm) * if self.take.one && line > 5 { 0.25 } else { 1.0 };
@@ -1811,6 +1908,9 @@ fn play(events: &mut Vec<NoteEvent>, bars: &[Bar], sample_rate: u32, seed: u64, 
         keys: Vec::new(),
         strikes: 0,
         moves: Vec::new(),
+        pushes: Vec::new(),
+        over: None,
+        seed,
         aim: None,
         counter: None,
         prev: Vec::new(),
@@ -2136,19 +2236,66 @@ mod tests {
     /// and full of holes, the hymn's middle voices moving, the vamp busy.
     #[test]
     fn jarrett_has_three_guises() {
-        let of = |bpm: f32, feel| {
-            let (mut evs, bars) = tapped("body_and_soul", 2, Some(feel), bpm);
-            let (manners, moves) = play(&mut evs, &bars, RATE, 2, Take { one: true, manner: Some(Manner::Jarrett) });
+        let of = |bpm: f32, feel, seed| {
+            let (mut evs, bars) = tapped("body_and_soul", seed, Some(feel), bpm);
+            let (manners, moves) = play(&mut evs, &bars, RATE, seed, Take { one: true, manner: Some(Manner::Jarrett) });
             let on = played(&bars, &manners);
             (keys(&evs, 1).into_iter().filter(|k| on.contains(&k.3)).collect::<Vec<_>>(), moves.len(), bars, on.len())
         };
-        let (_, moves, _, n) = of(66.0, Feel::Swing);
+        let (_, moves, _, n) = of(66.0, Feel::Swing, 2);
         assert!(moves * 2 > n, "{moves} inner moves in {n} bars");
-        let (swing, _, bars, n) = of(180.0, Feel::Swing);
-        let holes = bars.iter().filter(|b| !swing.iter().any(|k| k.3 == b.index)).count();
-        assert!(holes * 6 > n, "{holes} bars of {n} without a left hand");
-        let (vamp, _, _, n) = of(110.0, Feel::Rock);
+        // (Over a few takes: one take's holes are a handful.)
+        let (mut holes, mut all) = (0, 0);
+        for seed in 2..8 {
+            let (swing, _, bars, n) = of(180.0, Feel::Swing, seed);
+            let h = bars.iter().filter(|b| !swing.iter().any(|k| k.3 == b.index)).count();
+            holes += h;
+            all += n;
+        }
+        assert!(holes * 6 > all, "{holes} bars of {all} without a left hand");
+        let (vamp, _, _, n) = of(110.0, Feel::Rock, 2);
         assert!(vamp.len() > 8 * n, "{} keys in {n} bars", vamp.len());
+    }
+
+    /// After Evans: most changes, in the middle of the bar and over the bar line, are struck in
+    /// the 8th before, spell the coming chord, and ring past the beat, slow and in time.
+    #[test]
+    fn evans_anticipates() {
+        for (bpm, seed) in [(66.0, 2), (150.0, 3)] {
+            let (mut evs, bars) = tapped("body_and_soul", seed, Some(Feel::Swing), bpm);
+            let manners = comp(&mut evs, &bars, RATE, seed, Take { one: false, manner: Some(Manner::Evans) });
+            let on = played(&bars, &manners);
+            let k = keys(&evs, 1);
+            let (mut all, mut early, mut over, mut mid) = (0, 0, 0, 0);
+            for (i, b) in bars.iter().enumerate().skip(1).filter(|(_, b)| on.contains(&b.index)) {
+                for (j, &(at, c)) in b.chords.iter().enumerate() {
+                    if (j == 0 && (!on.contains(&bars[i - 1].index) || bars[i - 1].chords.last().unwrap().1 == c)) || at.fract() != 0.0 {
+                        continue;
+                    }
+                    all += 1;
+                    let t = b.start as f64 + at * b.spb();
+                    let hit: Vec<_> = k.iter().filter(|k| (k.0 as f64) > t - 0.52 * b.spb() && (k.0 as f64) < t - 0.1 * b.spb()).collect();
+                    let third = (c.root as i32 + Tones::of(c, None, 0.9).third).rem_euclid(12);
+                    if hit.len() >= 3 && hit.iter().any(|k| (k.2 as i32 - third).rem_euclid(12) <= 2) {
+                        early += 1;
+                        mid += (j > 0) as usize;
+                        over += hit.iter().any(|k| k.1 as f64 > t + 0.5 * b.spb()) as usize;
+                    }
+                }
+            }
+            assert!(early * 10 > all * 6 && over * 10 > early * 6 && mid > 2, "{bpm}: {early} of {all} changes early ({mid} mid-bar), {over} held over");
+        }
+    }
+
+    /// The comp wanders about its spot, slowly, by a few ms.
+    #[test]
+    fn the_comp_wanders_slowly() {
+        let sr = RATE as f64;
+        let at = |s: usize| pocket::wander(9, 1, sr, s as u64 * RATE as u64);
+        let w: Vec<f64> = (0..120).map(at).collect();
+        let (lo, hi) = w.iter().fold((f64::MAX, f64::MIN), |a, &x| (a.0.min(x), a.1.max(x)));
+        assert!(hi - lo > 6.0 && hi - lo < 30.0, "{lo} to {hi} ms");
+        assert!(w.windows(2).all(|p| (p[0] - p[1]).abs() < 5.0));
     }
 
     /// The counter-line sings over the tune, and the line's own rhythm comes back in chords.

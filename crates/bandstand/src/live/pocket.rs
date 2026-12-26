@@ -80,6 +80,18 @@ pub struct Player {
     pub drum: Option<(Drum, bool)>,
 }
 
+/// How far from its mean spot seat `k` has wandered at absolute sample `t`, ms.
+pub(super) fn wander(seed: u64, k: usize, sr: f64, t: u64) -> f64 {
+    let secs = t as f64 / sr;
+    let wave = |i: usize, period: f64| {
+        let phase = unit(tuning::salt(seed ^ 0x9_0C4E7, k, i, 0));
+        (std::f64::consts::TAU * (secs / period + phase)).sin()
+    };
+    // Over tens of seconds to either side (two slow waves, ~1 sd together), and a sway.
+    let drift = 1.15 * (0.75 * wave(0, 31.0) + 0.55 * wave(1, 13.0)) + 0.25 * wave(2, 2.3);
+    SEATS[k].drift * drift
+}
+
 impl Player {
     /// The seat this channel sits in (in a soli, the section's voices take the lead's).
     fn seat(&self) -> (usize, Seat) {
@@ -95,14 +107,7 @@ impl Player {
     /// The spot at absolute sample `t`, ms.
     fn spot(&self, t: u64) -> f64 {
         let (k, seat) = self.seat();
-        let secs = t as f64 / self.sr as f64;
-        let wave = |i: usize, period: f64| {
-            let phase = unit(tuning::salt(self.seed ^ 0x9_0C4E7, k, i, 0));
-            (std::f64::consts::TAU * (secs / period + phase)).sin()
-        };
-        // Over tens of seconds to either side (two slow waves, ~1 sd together), and a sway.
-        let drift = 1.15 * (0.75 * wave(0, 31.0) + 0.55 * wave(1, 13.0)) + 0.25 * wave(2, 2.3);
-        seat.mean + seat.drift * drift
+        seat.mean + wander(self.seed, k, self.sr as f64, t)
     }
 
     /// The sample a note written at `t` starts on: `beat` its beat (song beats, for the lead's
